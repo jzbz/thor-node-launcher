@@ -65,7 +65,7 @@ data:
   {{- end }}
 
   dump.sh: |
-    #!/bin/sh
+    #!/bin/bash
     set -euo pipefail
 
     {{ if .Values.midgardBlockstore.readyEndpoint }}
@@ -100,7 +100,7 @@ data:
     echo "Updated hashes."
 
   sync.sh: |
-    #!/bin/sh
+    #!/bin/bash
     set -euo pipefail
 
     cleanup() {
