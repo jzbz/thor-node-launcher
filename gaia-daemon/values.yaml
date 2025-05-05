@@ -8,8 +8,8 @@ replicaCount: 1
 
 image:
   name: registry.gitlab.com/thorchain/devops/node-launcher
-  tag: gaia-daemon-23.1.1
-  hash: 7b1def94f478956de9f018d2f59fd2ef0934ffbcd12e9da993264d6647dd1029
+  tag: gaia-daemon-23.2.0
+  hash: 94da94467d5c7c1772836012938c36223c4afa357d81b3047aa4d5d8161e9de9
 
 flags:
 # Manually pass known good peers from somewhere like: https://polkachu.com/live_peers/cosmos
