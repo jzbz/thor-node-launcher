@@ -119,8 +119,8 @@ midgardBlockstore:
 
   image:
     name: registry.gitlab.com/thorchain/midgard
-    tag: "2.31.0"
-    hash: 7683673d90562f75df099677ab67526eb1ecac882da2921449a0279585ff4d92
+    tag: "2.32.1"
+    hash: b41796020d6cfe9ade9b749c249d7a5c03989360e1405e815271073dc1a38c36
 
   schedule: "0 14 * * *"
 
