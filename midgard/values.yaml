@@ -34,7 +34,7 @@ logLevel: info
 image:
   name: registry.gitlab.com/thorchain/midgard
   tag: "" # When tag is empty it defaults to the chart appVersion.
-  hash: b41796020d6cfe9ade9b749c249d7a5c03989360e1405e815271073dc1a38c36
+  hash: 982c0c8f39d3d4d7fc3ad9e95bcc497b8ea7a8c3d193043f5c29c1fc82499736
 
 timescaleDbImage:
   repository: timescale/timescaledb
