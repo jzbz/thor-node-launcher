@@ -42,7 +42,7 @@ base-daemon:
   enabled: false
 
 xrp-daemon:
-  enabled: false
+  enabled: true
 
 cardano-daemon:
   enabled: true
