@@ -152,7 +152,6 @@ bifrost:
     BSC_HOST: http://binance-smart-daemon:8545
     BIFROST_CHAINS_BSC_DISABLED: "false"
     BIFROST_CHAINS_BSC_RPC_HOST: http://binance-smart-daemon:8545
-    BIFROST_CHAINS_BSC_BLOCK_SCANNER_RPC_HOST: http://binance-smart-daemon:8545
 
     # base chain
     BIFROST_CHAINS_BASE_DISABLED: "false"
@@ -162,7 +161,8 @@ bifrost:
     # BIFROST_CHAINS_BASE_PASSWORD: <enter RPC password if BasicAuth applicable>
 
     # xrp chain
-    BIFROST_CHAINS_XRP_DISABLED: "true"
+    BIFROST_CHAINS_XRP_DISABLED: "false"
+    BIFROST_CHAINS_XRP_RPC_HOST: http://xrp-daemon:51234
 
   # secretEnv allows for setting sensitive custom environment variables in the Bifrost
   # container that are defined in a secret named "bifrost". At the time of writing, this
@@ -227,11 +227,6 @@ bifrost:
     enabled: true
     mainnet: http://avalanche-daemon:9650/ext/bc/C/rpc
     stagenet: http://avalanche-daemon:9650/ext/bc/C/rpc
-
-  xrpDaemon:
-    enabled: true
-    mainnet: http://xrp-daemon:51234
-    stagenet: http://xrp-daemon:51234
 
   replicaCount: 1
 
