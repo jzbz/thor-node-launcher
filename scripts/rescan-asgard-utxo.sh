@@ -40,7 +40,7 @@ case "$DURATION" in
 esac
 
 # get all vault addresses for the chain
-VAULTS=$(kubectl exec -it -n "$NAME" deploy/thornode -c thornode -- curl -s http://localhost:1317/thorchain/vaults/asgard)
+VAULTS=$(thornode_exec curl -s http://localhost:1317/thorchain/vaults/asgard)
 ADDRS=$(echo "$VAULTS" | jq -r ".[] | .addresses[] | select(.chain == \"$CHAIN\") | .address")
 
 IMPORT_PARAMS='[]'

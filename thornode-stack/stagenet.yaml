@@ -1,7 +1,3 @@
-global:
-  tag: stagenet-2.137.3
-  hash: 0224c8086d02647eb835e11d47386cfa5d5dbee6994b1d8c2bf02514d5f8061f
-
 midgard:
   net: stagenet
   genesis:
@@ -13,6 +9,14 @@ midgard:
     MIDGARD_GENESIS_LOCAL: ""
     MIDGARD_GENESIS_INITIAL_BLOCK_HEIGHT: ""
     MIDGARD_GENESIS_INITIAL_BLOCK_HASH: ""
+
+thornode:
+  versions:
+    - height: 0
+      image: registry.gitlab.com/thorchain/thornode:stagenet-2.137.3@sha256:0224c8086d02647eb835e11d47386cfa5d5dbee6994b1d8c2bf02514d5f8061f
+      containers:
+        bifrost: registry.gitlab.com/thorchain/thornode:stagenet-2.137.3@sha256:0224c8086d02647eb835e11d47386cfa5d5dbee6994b1d8c2bf02514d5f8061f
+    # Add chain versions here for future scheduled upgrades and historical sync
 
 bitcoin-daemon:
   enabled: true

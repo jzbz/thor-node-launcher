@@ -30,7 +30,7 @@ repos: ## Add Helm repositories for dependencies
 	@helm repo update
 	@echo
 
-tools: install-prometheus install-loki install-metrics ## Intall/Update Prometheus/Grafana, Loki, Metrics Server
+tools: install-prometheus install-loki install-metrics install-cosmos-operator ## Intall/Update Prometheus/Grafana, Loki, Metrics Server, and Cosmos Operator
 
 pull: ## Git pull node-launcher repository
 	@git clean -idf
@@ -164,7 +164,7 @@ observe-tx-ins: ## Manually observe missed inbound transactions.
 observe-tx-outs: ## Manually observe missed outbound transactions.
 	@./scripts/observe-tx-outs.sh
 
-destroy-tools: destroy-prometheus destroy-loki ## Uninstall Prometheus/Grafana, Loki
+destroy-tools: destroy-prometheus destroy-loki destroy-cosmos-operator ## Uninstall Prometheus/Grafana, Loki, and Cosmos Operator
 
 install-loki: repos ## Install/Update Loki logs management stack
 	@./scripts/install-loki.sh
@@ -193,6 +193,12 @@ install-provider: ## Install Thorchain provider
 
 destroy-provider: ## Uninstall Thorchain provider
 	@scripts/destroy-provider.sh
+
+install-cosmos-operator: ## Install Cosmos Operator
+	@scripts/install-cosmos-operator.sh
+
+destroy-cosmos-operator: ## Uninstall Cosmos Operator
+	@scripts/destroy-cosmos-operator.sh
 
 install-mirroring: ## Install repository mirroring cronjob
 	@helm upgrade --install mirroring mirroring/ -n thornode --wait

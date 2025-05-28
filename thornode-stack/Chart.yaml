@@ -21,11 +21,6 @@ dependencies:
     version: 0.1.0
     condition: thornode.enabled
 
-  - name: bifrost
-    repository: file://../bifrost
-    version: 0.1.0
-    condition: bifrost.enabled
-
   - name: midgard
     repository: file://../midgard
     version: 0.1.0

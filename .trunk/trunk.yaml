@@ -31,7 +31,7 @@ lint:
         - prettier
       paths:
         # Golang templates in the YAML files cause panic.
-        - "**/templates/*.yaml"
+        - "**/templates/**/*.yaml"
 runtimes:
   enabled:
     - python@3.10.8

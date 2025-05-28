@@ -6,17 +6,15 @@
 REGISTRY=thorchain/thornode
 TOKEN=$(gitlab_registry_token $REGISTRY)
 
-# check <values-file> <network>
-check() {
-  echo "Checking thornode $2..."
-
-  VALUES_FILE="$1"
+# check_image <image_url> <expected_network>
+check_image() {
+  IMAGE="$1"
   EXPECTED_NETWORK="$2"
 
-  TAG=$(yq -r '.global.tag' "$VALUES_FILE")
-  HASH=$(yq -r '.global.hash' "$VALUES_FILE")
-  IMAGE="registry.gitlab.com/thorchain/thornode:${TAG}@sha256:${HASH}"
-  VERSION=$(yq -r '.global.tag|split("-")[-1]' "$VALUES_FILE")
+  # Parse the tag and hash from the image URL
+  TAG=$(echo "$IMAGE" | sed -E 's|.*thornode:([^@]*)@.*|\1|')
+  HASH=$(echo "$IMAGE" | sed -E 's|.*@sha256:([^@]*)|\1|')
+  VERSION=$(echo "$TAG" | sed -E 's|.*-([^-]+)$|\1|')
 
   # verify the tag matches the digest
   DIGEST=$(gitlab_registry_digest $REGISTRY "$TAG" "$TOKEN")
@@ -66,6 +64,52 @@ check() {
   echo "Image $IMAGE is valid"
   echo "$IMAGE_VERSION_LONG" | head -n5
   echo
+}
+
+# check <values-file> <network>
+check() {
+  VALUES_FILE="$1"
+  EXPECTED_NETWORK="$2"
+
+  echo "Checking thornode $EXPECTED_NETWORK..."
+
+  # Check if we're using the old format with global.tag and global.hash
+  if [ "$(yq -r '.global.tag // "null"' "$VALUES_FILE" || true)" != "null" ]; then
+    echo "Using old format with global.tag and global.hash"
+    TAG=$(yq -r '.global.tag' "$VALUES_FILE")
+    HASH=$(yq -r '.global.hash' "$VALUES_FILE")
+    IMAGE="registry.gitlab.com/thorchain/thornode:${TAG}@sha256:${HASH}"
+    check_image "$IMAGE" "$EXPECTED_NETWORK"
+  else
+    # New format with thornode.versions array
+    echo "Using new format with thornode.versions array"
+
+    # Get the number of versions
+    VERSION_COUNT=$(yq -r '.thornode.versions | length' "$VALUES_FILE")
+
+    # Loop through each version
+    for i in $(seq 0 $((VERSION_COUNT - 1))); do
+      echo "Checking version $i (height: $(yq -r ".thornode.versions[$i].height" "$VALUES_FILE" || true))"
+
+      # Check the main image
+      MAIN_IMAGE=$(yq -r ".thornode.versions[$i].image" "$VALUES_FILE")
+      echo "Checking main image: $MAIN_IMAGE"
+      check_image "$MAIN_IMAGE" "$EXPECTED_NETWORK"
+
+      # Check if there are container-specific images
+      if [ "$(yq -r ".thornode.versions[$i].containers // \"null\"" "$VALUES_FILE" || true)" != "null" ]; then
+        # Get all container keys
+        CONTAINER_KEYS=$(yq -r ".thornode.versions[$i].containers | keys | .[]" "$VALUES_FILE")
+
+        # Check each container image
+        for container_key in $CONTAINER_KEYS; do
+          CONTAINER_IMAGE=$(yq -r ".thornode.versions[$i].containers[\"$container_key\"]" "$VALUES_FILE")
+          echo "Checking container '$container_key' image: $CONTAINER_IMAGE"
+          check_image "$CONTAINER_IMAGE" "$EXPECTED_NETWORK"
+        done
+      fi
+    done
+  fi
 }
 
 check thornode-stack/mainnet.yaml mainnet

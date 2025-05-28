@@ -10,7 +10,7 @@ echo "=> Exporting THORNode chain state from $boldgreen$NAME$reset"
 confirm
 
 DATE=$(date +%s)
-IMAGE=$(kubectl -n "$NAME" get deploy/thornode -o jsonpath='{$.spec.template.spec.containers[:1].image}')
+IMAGE=$(kubectl -n "$NAME" get pod thornode-0 -o jsonpath='{$.spec.containers[0].image}')
 SPEC=$(
   cat <<EOF
 {
@@ -36,8 +36,8 @@ SPEC=$(
 EOF
 )
 
-kubectl scale -n "$NAME" --replicas=0 deploy/thornode --timeout=5m
-kubectl wait --for=delete pods -l app.kubernetes.io/name=thornode -n "$NAME" --timeout=5m >/dev/null 2>&1 || true
+disable_cosmosfullnode thornode thornode
+kubectl wait --for=delete pods -l app.kubernetes.io/name=thornode -n "${NAME}" --timeout=5m >/dev/null 2>&1 || true
 kubectl run -n "$NAME" -it --quiet export-state --restart=Never --image="$IMAGE" --overrides="$SPEC" >"genesis.$DATE.json"
 kubectl -n "$NAME" delete pod export-state --wait=false
-kubectl scale -n "$NAME" --replicas=1 deploy/thornode --timeout=5m
+enable_cosmosfullnode thornode thornode

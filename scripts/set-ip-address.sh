@@ -10,6 +10,6 @@ GATEWAY=$(kubectl -n "${NAME}" get configmap gateway-external-ip -o jsonpath="{.
 IP_ADDRESS="${IP_ADDRESS:-${GATEWAY}}"
 
 echo "=> Setting THORNode IP address"
-kubectl exec -it -n "$NAME" deploy/thornode -- /kube-scripts/set-ip-address.sh "$IP_ADDRESS"
+thornode_exec /kube-scripts/set-ip-address.sh "$IP_ADDRESS"
 sleep 5
 echo THORNode IP address updated to "${IP_ADDRESS}"

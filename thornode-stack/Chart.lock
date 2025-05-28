@@ -8,9 +8,6 @@ dependencies:
 - name: thornode
   repository: file://../thornode
   version: 0.1.0
-- name: bifrost
-  repository: file://../bifrost
-  version: 0.1.0
 - name: midgard
   repository: file://../midgard
   version: 0.1.0
@@ -47,5 +44,5 @@ dependencies:
 - name: cardano-daemon
   repository: file://../cardano-daemon
   version: 0.1.0
-digest: sha256:d0503d3af13260afa8a7d411d9694dfccf6d136a02a0adfcf2a8b89e1fde80b2
-generated: "2025-04-22T13:54:04.017751-05:00"
+digest: sha256:4b9a1c4caa00d005a0b4d8bdb43f355650960213c9cef9fc491f09e38b5d9169
+generated: "2025-04-30T10:03:40.288740234-06:00"

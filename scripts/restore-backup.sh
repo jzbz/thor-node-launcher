@@ -33,6 +33,9 @@ menu "${TIMES[0]}" "${TIMES[@]}"
 FILE=$(echo "$MENU_SELECTED" | awk '{ print $2 }')
 
 if [ "$SERVICE" = "bifrost" ]; then
+  CONTAINER="bifrost"
+  THORNODEPATH="/root/.thornode"
+  KUBENAME="thornode-bifrost"
   SPEC=$(
     cat <<EOF
   {
@@ -45,7 +48,7 @@ if [ "$SERVICE" = "bifrost" ]; then
             "-c",
             "sleep 300"
           ],
-          "name": "$SERVICE",
+          "name": "$CONTAINER",
           "image": "busybox:1.33",
           "volumeMounts": [
             {"mountPath": "/root/.thornode", "name": "data", "subPath": "thornode"},
@@ -59,6 +62,9 @@ if [ "$SERVICE" = "bifrost" ]; then
 EOF
   )
 else
+  THORNODEPATH="/home/operator/cosmos/.thornode"
+  CONTAINER="node"
+  KUBENAME="thornode"
   SPEC=$(
     cat <<EOF
   {
@@ -71,9 +77,9 @@ else
             "-c",
             "sleep 300"
           ],
-          "name": "$SERVICE",
+          "name": "$CONTAINER",
           "image": "busybox:1.33",
-          "volumeMounts": [{"mountPath": "/root", "name":"data"}]
+          "volumeMounts": [{"mountPath": "/home/operator/cosmos", "name":"data"}]
         }
       ],
       "volumes": [{"name": "data", "persistentVolumeClaim": {"claimName": "$SERVICE"}}]
@@ -81,14 +87,15 @@ else
   }
 EOF
   )
+
 fi
 
 echo
 echo "=> Restoring backup service $boldgreen$SERVICE$reset from THORNode in $boldgreen$NAME$reset using backup $boldgreen$FILE$reset"
 confirm
 
-POD="deploy/$SERVICE"
-if (kubectl get pod -n "$NAME" -l "app.kubernetes.io/name=$SERVICE" 2>&1 | grep "No resources found") >/dev/null 2>&1; then
+POD="$SERVICE-0"
+if (kubectl get pod -n "$NAME" -l "app.kubernetes.io/name=$KUBENAME" 2>&1 | grep "No resources found") >/dev/null 2>&1; then
   kubectl run -n "$NAME" "backup-$SERVICE" --restart=Never --image="busybox:1.33" --overrides="$SPEC"
   kubectl wait --for=condition=ready pods "backup-$SERVICE" -n "$NAME" --timeout=5m >/dev/null 2>&1
   POD="pod/backup-$SERVICE"
@@ -96,11 +103,11 @@ fi
 
 FILE_BASE=$(basename "$FILE")
 FILE_DIR=$(dirname "$FILE")
-tar -C "$FILE_DIR" -cf - "$FILE_BASE" | kubectl exec -i -n "$NAME" "$POD" -c "$SERVICE" -- tar xf - -C /root/.thornode
+tar -C "$FILE_DIR" -cf - "$FILE_BASE" | kubectl exec -i -n "$NAME" "$POD" -c "$CONTAINER" -- tar xf - -C "$THORNODEPATH"
 
-kubectl exec -it -n "$NAME" "$POD" -c "$SERVICE" -- sh -c "cd /root/.thornode && tar xf \"$FILE_BASE\""
+kubectl exec -it -n "$NAME" "$POD" -c "$CONTAINER" -- sh -c "cd $THORNODEPATH && tar xf \"$FILE_BASE\""
 
-if (kubectl get pod -n "$NAME" -l "app.kubernetes.io/name=$SERVICE" 2>&1 | grep "No resources found") >/dev/null 2>&1; then
+if (kubectl get pod -n "$NAME" -l "app.kubernetes.io/name=$KUBENAME" 2>&1 | grep "No resources found") >/dev/null 2>&1; then
   kubectl delete pod --now=true -n "$NAME" "backup-$SERVICE"
 fi
 

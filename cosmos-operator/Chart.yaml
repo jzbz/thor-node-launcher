@@ -1,0 +1,7 @@
+apiVersion: v2
+name: cosmos-operator
+description: Cosmos Operator for orchestrating Cosmos SDK based chain nodes
+type: application
+version: 0.1.0
+
+appVersion: 0.25.0-rc6

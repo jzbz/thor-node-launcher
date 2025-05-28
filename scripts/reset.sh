@@ -37,10 +37,10 @@ case ${SERVICE} in
     ;;
 
   thornode)
-    kubectl scale -n "${NAME}" --replicas=0 deploy/thornode --timeout=5m
+    disable_cosmosfullnode thornode thornode
     kubectl wait --for=delete pods -l app.kubernetes.io/name=thornode -n "${NAME}" --timeout=5m >/dev/null 2>&1 || true
     kubectl run -n "${NAME}" -it recover-thord --rm --restart=Never --image=busybox --overrides='{"apiVersion": "v1", "spec": {"containers": [{"command": ["sh", "-c", "cd /root/.thornode/data && rm -rf bak && mkdir -p bak && mv application.db blockstore.db cs.wal evidence.db state.db tx_index.db bak/"], "name": "recover-thord", "stdin": true, "stdinOnce": true, "tty": true, "image": "busybox", "volumeMounts": [{"mountPath": "/root", "name":"data"}]}], "volumes": [{"name": "data", "persistentVolumeClaim": {"claimName": "thornode"}}]}}'
-    kubectl scale -n "${NAME}" --replicas=1 deploy/thornode --timeout=5m
+    enable_cosmosfullnode thornode thornode
     ;;
 
   binance-smart-daemon)

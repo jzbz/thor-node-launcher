@@ -47,23 +47,41 @@ confirm
 echo "=> Snapshot will be restored from snapshot named: $red$SNAPSHOT_NAME$reset"
 confirm
 
-if [ "$SERVICE" == "midgard" ]; then
-  kubectl scale -n "$NAME" --replicas=0 sts/midgard-timescaledb --timeout=5m
-  kubectl wait --for=delete pods midgard-timescaledb-0 -n "$NAME" --timeout=5m >/dev/null 2>&1 || true
-else
-  kubectl scale -n "$NAME" --replicas=0 deploy/"$SERVICE" --timeout=5m
-  kubectl wait --for=delete pods -l app.kubernetes.io/name="$SERVICE" -n "$NAME" --timeout=5m >/dev/null 2>&1 || true
-fi
+case "$SERVICE" in
+  "thornode")
+    disable_cosmosfullnode thornode thornode
+    ;;
+  "bifrost")
+    disable_cosmosfullnode thornode bifrost
+    ;;
+  "midgard")
+    kubectl scale -n "$NAME" --replicas=0 sts/midgard-timescaledb --timeout=5m
+    kubectl wait --for=delete pods midgard-timescaledb-0 -n "$NAME" --timeout=5m >/dev/null 2>&1 || true
+    ;;
+  *)
+    kubectl scale -n "$NAME" --replicas=0 deploy/"$SERVICE" --timeout=5m
+    kubectl wait --for=delete pods -l app.kubernetes.io/name="$SERVICE" -n "$NAME" --timeout=5m >/dev/null 2>&1 || true
+    ;;
+esac
 
 kubectl -n "$NAME" get pvc "$PVC" -o json |
   jq 'del(.spec.volumeName,.metadata.annotations,.metadata.managedFields,.metadata.uid,.metadata.resourceVersion,.metadata.creationTimestamp)' |
   jq ".spec += {dataSource: {name: \"$SNAPSHOT_NAME\" ,kind: \"VolumeSnapshot\", apiGroup: \"snapshot.storage.k8s.io\"}}" |
   kubectl -n "$NAME" replace --force -f -
 
-if [ "$SERVICE" == "midgard" ]; then
-  kubectl scale -n "$NAME" --replicas=1 sts/midgard-timescaledb --timeout=5m
-else
-  kubectl scale -n "$NAME" --replicas=1 deploy/"$SERVICE" --timeout=5m
-fi
+case "$SERVICE" in
+  "thornode")
+    enable_cosmosfullnode thornode thornode
+    ;;
+  "bifrost")
+    enable_cosmosfullnode thornode bifrost
+    ;;
+  "midgard")
+    kubectl scale -n "$NAME" --replicas=1 sts/midgard-timescaledb --timeout=5m
+    ;;
+  *)
+    kubectl scale -n "$NAME" --replicas=1 deploy/"$SERVICE" --timeout=5m
+    ;;
+esac
 
 echo "Snapshot for $boldgreen$SERVICE$reset restored"

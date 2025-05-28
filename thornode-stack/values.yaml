@@ -19,9 +19,8 @@ gateway:
 
 thornode:
   fullnameOverride: thornode
-
-bifrost:
-  fullnameOverride: bifrost
+  bifrost:
+    fullnameOverride: bifrost
 
 midgard:
   enabled: false

@@ -1,0 +1,25 @@
+{{- if and .Values.bifrost.persistence.enabled (not .Values.bifrost.persistence.existingClaim) (not .Values.bifrost.persistence.hostPath) }}
+kind: PersistentVolumeClaim
+apiVersion: v1
+metadata:
+  name: {{ template "bifrost.fullname" . }}
+  labels:
+    {{- include "bifrost.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - {{ .Values.bifrost.persistence.accessMode | quote }}
+  resources:
+    requests:
+      {{- if eq (include "bifrost.net" .) "stagenet" }}
+      storage: {{ .Values.bifrost.persistence.size.stagenet | quote }}
+      {{- else }}
+      storage: {{ .Values.bifrost.persistence.size.mainnet | quote }}
+      {{- end }}
+{{- if .Values.bifrost.persistence.storageClass }}
+{{- if (eq "-" .Values.bifrost.persistence.storageClass) }}
+  storageClassName: ""
+{{- else }}
+  storageClassName: "{{ .Values.bifrost.persistence.storageClass }}"
+{{- end }}
+{{- end }}
+{{- end -}}

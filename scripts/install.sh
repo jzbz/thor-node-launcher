@@ -4,10 +4,6 @@ source ./scripts/core.sh
 
 get_node_net
 
-if [ -n "$HARDFORK_BLOCK_HEIGHT" ]; then
-  EXTRA_ARGS="$EXTRA_ARGS --set thornode.haltHeight=$HARDFORK_BLOCK_HEIGHT"
-fi
-
 source ./scripts/pre-install.sh
 
 if [ "$0" == "./scripts/update.sh" ] && snapshot_available; then

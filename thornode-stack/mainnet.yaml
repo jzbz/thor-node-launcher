@@ -1,11 +1,13 @@
-global:
-  tag: mainnet-3.6.1
-  hash: a40c63b1d2c3523aeb9bc2a42f92094ffddce1ffd00d5e888863302448f8cace
-
 thornode:
   statesync:
     auto: false
     snapshotInterval: 0
+  versions:
+    - height: 0
+      image: registry.gitlab.com/thorchain/thornode:mainnet-3.6.1@sha256:a40c63b1d2c3523aeb9bc2a42f92094ffddce1ffd00d5e888863302448f8cace
+      containers:
+        bifrost: registry.gitlab.com/thorchain/thornode:mainnet-3.6.1@sha256:a40c63b1d2c3523aeb9bc2a42f92094ffddce1ffd00d5e888863302448f8cace
+    # Add chain versions here for future scheduled upgrades and historical sync
 
 bitcoin-daemon:
   enabled: true

@@ -4,6 +4,7 @@ metadata:
   name: {{ include "thornode.fullname" . }}
   labels:
     {{- include "thornode.labels" . | nindent 4 }}
+    {{- include "thornode.selectorLabels" . | nindent 4 }}
   annotations:
     # AWS
     service.beta.kubernetes.io/aws-load-balancer-cross-zone-load-balancing-enabled: "true"

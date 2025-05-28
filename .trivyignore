@@ -1,3 +1,7 @@
 DS026
 DS005
 AVD-KSV-0109
+KSV048 cosmos-operator/templates/clusterrole-manager.yaml
+KSV049 cosmos-operator/templates/clusterrole-manager.yaml
+KSV056 cosmos-operator/templates/clusterrole-manager.yaml
+KSV049 cosmos-operator/templates/role-leaderelection.yaml

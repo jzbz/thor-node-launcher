@@ -56,7 +56,7 @@ confirm
 
 # stop thornode
 echo "stopping thornode..."
-kubectl scale -n "${NAME}" --replicas=0 deploy/thornode --timeout=5m
+disable_cosmosfullnode thornode thornode
 kubectl wait --for=delete pods -l app.kubernetes.io/name=thornode -n "${NAME}" --timeout=5m >/dev/null 2>&1 || true
 
 # create recover pod
@@ -113,4 +113,4 @@ echo "cleaning up recover pod"
 kubectl -n "${NAME}" delete pod/restore-external-thornode
 
 # start thornode
-kubectl scale -n "${NAME}" --replicas=1 deploy/thornode --timeout=5m
+enable_cosmosfullnode thornode thornode

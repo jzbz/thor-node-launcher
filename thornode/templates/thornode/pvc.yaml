@@ -15,11 +15,9 @@ spec:
       {{- else }}
       storage: {{ .Values.persistence.size.mainnet | quote }}
       {{- end }}
-{{- if .Values.persistence.storageClass }}
-{{- if (eq "-" .Values.persistence.storageClass) }}
-  storageClassName: ""
-{{- else }}
+  {{- if .Values.persistence.storageClass }}
   storageClassName: "{{ .Values.persistence.storageClass }}"
-{{- end }}
-{{- end }}
+  {{- else }}
+  storageClassName: "{{ .Values.persistence.storageClassDefault }}"
+  {{- end }}
 {{- end -}}

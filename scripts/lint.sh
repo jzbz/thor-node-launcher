@@ -49,7 +49,7 @@ find . -type f -name 'Chart.yaml' -printf '%h\n' |
     printf "Kubeconform of %s\n" "$CHART_DIR"
     # If this triggers an issue for an unknown object type, check if a JSON schema
     # already exists for it in https://github.com/datreeio/CRDs-catalog
-    helm template . | kubeconform -schema-location default -schema-location https://raw.githubusercontent.com/datreeio/CRDs-catalog/refs/heads/main/monitoring.coreos.com/servicemonitor_v1.json
+    helm template . | kubeconform -skip CosmosFullNode -schema-location default -schema-location https://raw.githubusercontent.com/datreeio/CRDs-catalog/refs/heads/main/monitoring.coreos.com/servicemonitor_v1.json
     popd
   done
 

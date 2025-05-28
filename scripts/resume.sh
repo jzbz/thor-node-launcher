@@ -9,7 +9,7 @@ get_node_info_short
 echo "=> Resuming node global halt from a THORNode named $boldyellow$NAME$reset"
 confirm
 
-kubectl exec -it -n "$NAME" -c thornode deploy/thornode -- /kube-scripts/resume.sh
+thornode_exec /kube-scripts/resume.sh
 sleep 5
 echo THORChain resumed
 

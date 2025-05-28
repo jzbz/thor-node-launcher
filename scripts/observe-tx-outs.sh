@@ -10,4 +10,4 @@ echo "${TXIDS}"
 echo
 confirm
 
-kubectl exec -it -n "${NAME}" -c thornode deploy/thornode -- /kube-scripts/retry.sh /kube-scripts/observe-tx-outs.sh "${TXIDS}"
+thornode_exec /kube-scripts/retry.sh /kube-scripts/observe-tx-outs.sh "${TXIDS}"

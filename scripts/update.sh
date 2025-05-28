@@ -14,7 +14,9 @@ source ./scripts/install.sh
 
 echo
 echo "=> Waiting for THORNode daemon to be ready"
-kubectl rollout status -w deployment/thornode -n "$NAME" --timeout=5m
+while [[ $(kubectl get pod -n "$NAME" thornode-0 -o 'jsonpath={..status.conditions[?(@.type=="Ready")].status}' || true) != "True" ]]; do
+  sleep 1
+done
 
 if [ "$TYPE" != "fullnode" ]; then
   echo

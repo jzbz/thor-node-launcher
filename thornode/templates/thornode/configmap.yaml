@@ -164,7 +164,7 @@ data:
     fi
 
     # retrieve thornode version
-    THORNODE_IMAGE=$(kubectl get deploy thornode -o jsonpath="{.spec.template.spec.containers[0].image}")
+    THORNODE_IMAGE=$(kubectl get pod thornode-0 -o jsonpath='{$.spec.containers[0].image}')
 
     # sanity checks
     if [ -z "$THORNODE_IMAGE" ]; then
@@ -183,4 +183,8 @@ data:
     NEW_IMAGE=$(echo $(echo $THORNODE_IMAGE | awk 'BEGIN {FS=OFS="-"} {$NF=""}1')$NET_VERSION)
     echo "updating thornode version $THORNODE_VERSION -> $NET_VERSION"
     echo "new image $NEW_IMAGE"
-    kubectl set image deployment/thornode {{ .Chart.Name }}=$NEW_IMAGE
+
+    # append the new version to the chain versions, to apply at current height
+    CURRENT_HEIGHT=$(thornode status --node "tcp://localhost:$THORNODE_SERVICE_PORT_RPC" | jq -r '.SyncInfo.latest_block_height')
+    PATCH=$(kubectl get cosmosfullnode -n thornode thornode -o=json | jq "{spec: { chain: { versions: ( .spec.chain.versions + [{\"height\":${CURRENT_HEIGHT},\"image\":\"${NEW_IMAGE}\"}]) }}}")
+    kubectl patch cosmosfullnodes thornode -p "$PATCH" --type=merge

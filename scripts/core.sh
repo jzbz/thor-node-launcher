@@ -156,7 +156,7 @@ create_namespace() {
 }
 
 node_exists() {
-  kubectl get -n "$NAME" deploy/thornode >/dev/null 2>&1
+  kubectl get -n "$NAME" cosmosfullnode/thornode >/dev/null 2>&1
 }
 
 snapshot_available() {
@@ -220,6 +220,9 @@ make_backup() {
   service=$1
 
   if [ "$service" = "bifrost" ]; then
+    CONTAINER="bifrost"
+    THORNODEPATH="/root/.thornode"
+    KUBENAME=thornode-bifrost
     spec=$(
       cat <<EOF
     {
@@ -232,7 +235,7 @@ make_backup() {
               "-c",
               "sleep 300"
             ],
-            "name": "$service",
+            "name": "$CONTAINER",
             "image": "busybox:1.33",
             "volumeMounts": [
               {"mountPath": "/root/.thornode", "name": "data", "subPath": "thornode"},
@@ -246,6 +249,9 @@ make_backup() {
 EOF
     )
   else
+    CONTAINER="node"
+    THORNODEPATH="/home/operator/cosmos/.thornode"
+    KUBENAME="thornode"
     spec=$(
       cat <<EOF
     {
@@ -258,9 +264,9 @@ EOF
               "-c",
               "sleep 300"
             ],
-            "name": "$service",
+            "name": "$CONTAINER",
             "image": "busybox:1.33",
-            "volumeMounts": [{"mountPath": "/root", "name":"data"}]
+            "volumeMounts": [{"mountPath": "/home/operator/cosmos", "name":"data"}]
           }
         ],
         "volumes": [{"name": "data", "persistentVolumeClaim": {"claimName": "$service"}}]
@@ -268,7 +274,6 @@ EOF
     }
 EOF
     )
-
   fi
 
   echo
@@ -276,8 +281,8 @@ EOF
   confirm
 
   local pod
-  pod="deploy/$service"
-  if (kubectl get pod -n "$NAME" -l "app.kubernetes.io/name=$service" 2>&1 | grep "No resources found") >/dev/null 2>&1; then
+  pod="$service-0"
+  if (kubectl get pod -n "$NAME" -l "app.kubernetes.io/name=$KUBENAME" 2>&1 | grep "No resources found") >/dev/null 2>&1; then
     kubectl run -n "$NAME" "backup-$service" --restart=Never --image="busybox:1.33" --overrides="$spec"
     kubectl wait --for=condition=ready pods "backup-$service" -n "$NAME" --timeout=5m >/dev/null 2>&1
     pod="pod/backup-$service"
@@ -289,13 +294,13 @@ EOF
   day=$(date +%Y-%m-%d)
   mkdir -p "backups/$NAME/$service/$day"
   if [ "$service" = "bifrost" ]; then
-    kubectl exec -it -n "$NAME" "$pod" -c "$service" -- sh -c "cd /root/.thornode && tar cfz \"$service-$seconds.tar.gz\" localstate-*.json"
+    kubectl exec -it -n "$NAME" "$pod" -c "$CONTAINER" -- sh -c "cd $THORNODEPATH && tar cfz \"$service-$seconds.tar.gz\" localstate-*.json"
   else
-    kubectl exec -it -n "$NAME" "$pod" -c "$service" -- sh -c "cd /root/.thornode && tar cfz \"$service-$seconds.tar.gz\" config/"
+    kubectl exec -it -n "$NAME" "$pod" -c "$CONTAINER" -- sh -c "cd $THORNODEPATH && tar cfz \"$service-$seconds.tar.gz\" config/"
   fi
-  kubectl exec -n "$NAME" "$pod" -c "$service" -- sh -c "cd /root/.thornode && tar cfz - \"$service-$seconds.tar.gz\"" | tar xfz - -C "$PWD/backups/$NAME/$service/$day"
+  kubectl exec -n "$NAME" "$pod" -c "$CONTAINER" -- sh -c "cd $THORNODEPATH && tar cfz - \"$service-$seconds.tar.gz\"" | tar xfz - -C "$PWD/backups/$NAME/$service/$day"
 
-  if (kubectl get pod -n "$NAME" -l "app.kubernetes.io/name=$service" 2>&1 | grep "No resources found") >/dev/null 2>&1; then
+  if (kubectl get pod -n "$NAME" -l "app.kubernetes.io/name=$KUBENAME" 2>&1 | grep "No resources found") >/dev/null 2>&1; then
     kubectl delete pod --now=true -n "$NAME" "backup-$service"
   fi
 
@@ -307,7 +312,8 @@ get_thornode_image() {
   # shellcheck disable=SC2086
   (
     set -eo pipefail
-    helm template ./thornode-stack $EXTRA_ARGS | yq -r 'select((.kind == "Deployment") and (.metadata.name == "thornode")).spec.template.spec.containers[0].image'
+
+    helm template ./thornode-stack $EXTRA_ARGS | yq -r 'select((.kind == "CosmosFullNode") and (.metadata.name == "thornode")).spec.chain.versions[0].image'
   )
 }
 
@@ -375,17 +381,25 @@ display_password() {
   kubectl get -n "$NAME" secrets/thornode-password --template="{{.data.password}}" | base64 --decode
 }
 
+thornode_exec() {
+  kubectl exec -it -n "$NAME" -c node thornode-0 -- "$@"
+}
+
 display_status() {
   APP=thornode
+  POD=thornode
+  CONTAINER=node
   if [ "$TYPE" = "validator" ]; then
-    APP=bifrost
+    APP=thornode-bifrost
+    POD=bifrost
+    CONTAINER=bifrost
   fi
 
   local initialized
   initialized=$(kubectl get pod -n "$NAME" -l app.kubernetes.io/name=$APP -o 'jsonpath={..status.conditions[?(@.type=="Initialized")].status}')
   if [ "$initialized" = "True" ]; then
     local output
-    output=$(kubectl exec -it -n "$NAME" deploy/$APP -c $APP -- /scripts/node-status.sh | tee /dev/tty)
+    output=$(kubectl exec -it -n "$NAME" $POD-0 -c $CONTAINER -- /scripts/node-status.sh | tee /dev/tty)
     NODE_ADDRESS=$(awk '$1 ~ /ADDRESS/ {match($2, /[a-z0-9]+/); print substr($2, RSTART, RLENGTH)}' <<<"$output")
 
     if grep -E "^STATUS\s+Active" <<<"$output" >/dev/null; then
@@ -397,7 +411,7 @@ display_status() {
 
         # all reminder votes the node is missing
         local missing_votes
-        missing_votes=$(kubectl exec -it -n "$NAME" deploy/thornode -c thornode -- curl -s http://localhost:1317/thorchain/mimir/nodes_all |
+        missing_votes=$(thornode_exec curl -s http://localhost:1317/thorchain/mimir/nodes_all |
           jq -r "$(curl -s https://api.ninerealms.com/thorchain/votes | jq -c) - [.mimirs[] | select(.signer==\"$NODE_ADDRESS\") | .key] | .[]")
 
         if [ -n "$missing_votes" ]; then
@@ -489,4 +503,40 @@ deploy_fullnode() {
   echo -e "=> Restarting gateway for a $boldgreen$TYPE$reset THORNode on $boldgreen$NET$reset named $boldgreen$NAME$reset"
   confirm
   kubectl -n "$NAME" rollout restart deploy gateway
+}
+
+disable_cosmosfullnode() {
+  DEPLOYMENT_NAME=$1
+  POD_NAME=$2
+  spec=$(
+    cat <<EOF
+{
+  "spec": {
+    "instanceOverrides": {
+      "${POD_NAME}-0": {
+        "disable": "Pod"
+      }
+    }
+  }
+}
+EOF
+  )
+  kubectl -n ${NAME} patch cosmosfullnodes "${DEPLOYMENT_NAME}" -p "$spec" --type=merge
+}
+
+enable_cosmosfullnode() {
+  DEPLOYMENT_NAME=$1
+  POD_NAME=$2
+  spec=$(
+    cat <<EOF
+{
+  "spec": {
+    "instanceOverrides": {
+      "${POD_NAME}-0": null
+    }
+  }
+}
+EOF
+  )
+  kubectl -n ${NAME} patch cosmosfullnodes "${DEPLOYMENT_NAME}" -p "$spec" --type=merge
 }

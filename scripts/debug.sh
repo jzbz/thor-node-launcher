@@ -16,15 +16,38 @@ fi
 
 K="kubectl -n ${NAME}"
 
-# select deployment in namespace
+# select deployment or cosmosfullnode in namespace
 DEPLOYMENTS=$(${K} get deployments --no-headers -o custom-columns=":metadata.name")
-echo "=> Select deployment to debug"
+COSMOSFULLNODES=$(${K} get cosmosfullnodes --no-headers -o custom-columns=":metadata.name")
+DBG_TARGET="deployment"
+SPEC_PATH=".spec.template.spec"
+if [[ -n ${COSMOSFULLNODES} ]]; then
+  echo "=> Select kind to debug"
+  menu_default "deployment" "cosmosfullnode"
+  DBG_TARGET="${MENU_SELECTED}"
+  if [[ ${DBG_TARGET} == "cosmosfullnode" ]]; then
+    DEPLOYMENTS=${COSMOSFULLNODES}
+  fi
+fi
+echo "=> Select ${DBG_TARGET} to debug"
 menu_default ${DEPLOYMENTS}
 DEPLOYMENT_NAME="${MENU_SELECTED}"
-DEPLOYMENT=$(${K} get deploy/"${DEPLOYMENT_NAME}" -o json)
+POD_NAME="${DEPLOYMENT_NAME}"
+DEPLOYMENT=$(${K} get ${DBG_TARGET}/"${DEPLOYMENT_NAME}" -o json)
+
+# select thornode or bifrost if this is cosmosfullnode
+if [[ ${DBG_TARGET} == "cosmosfullnode" ]]; then
+  echo "=> Select cosmosfullnode component"
+  SPEC_PATH=".spec.podTemplate"
+  menu_default thornode bifrost
+  if [[ ${MENU_SELECTED} == "bifrost" ]]; then
+    SPEC_PATH=".spec.additionalVersionedPods[0]"
+    POD_NAME="bifrost"
+  fi
+fi
 
 # select container in deployment if multiple exist
-CONTAINERS=$(jq '.spec.template.spec.containers' <<<"${DEPLOYMENT}")
+CONTAINERS=$(jq "${SPEC_PATH}.containers" <<<"${DEPLOYMENT}")
 if jq --exit-status 'length == 1' <<<"${CONTAINERS}" >/dev/null; then
   CONTAINER_NAME=$(jq -r '.[0].name' <<<"${CONTAINERS}")
   CONTAINER=$(jq -r '.[0]' <<<"${CONTAINERS}")
@@ -39,7 +62,11 @@ fi
 # select image for debug container
 echo "=> Select image for debug container"
 DEPLOY_IMAGE=$(jq -r '.image' <<<"${CONTAINER}")
-menu_default "${DEPLOY_IMAGE}" "alpine"
+if [[ ${DBG_TARGET} == "cosmosfullnode" ]]; then
+  # give last 2 images as options
+  DEPLOY_IMAGE=$(jq -r '.spec.chain.versions[-2:]|reverse|.[]|.image' <<<"${DEPLOYMENT}")
+fi
+menu_default ${DEPLOY_IMAGE} "alpine"
 IMAGE="${MENU_SELECTED}"
 if [[ ${IMAGE} == "alpine" ]]; then
   IMAGE=$(get_alpine_img)
@@ -53,7 +80,7 @@ echo "Image: ${IMAGE}"
 confirm
 
 # update container json
-CONTAINER=$(jq '.name = "debug-'${DEPLOYMENT_NAME}'"' <<<"${CONTAINER}")
+CONTAINER=$(jq '.name = "debug-'${POD_NAME}'"' <<<"${CONTAINER}")
 CONTAINER=$(jq '.stdin = true' <<<"${CONTAINER}")
 CONTAINER=$(jq '.tty = true' <<<"${CONTAINER}")
 CONTAINER=$(jq '.image = "'${IMAGE}'"' <<<"${CONTAINER}")
@@ -64,7 +91,7 @@ CONTAINER=$(jq 'del(.readinessProbe)' <<<"${CONTAINER}")
 CONTAINER=$(jq 'del(.livenessProbe)' <<<"${CONTAINER}")
 
 # create the run container spec
-VOLUMES=$(jq '.spec.template.spec.volumes' <<<"${DEPLOYMENT}")
+VOLUMES=$(jq "${SPEC_PATH}.volumes" <<<"${DEPLOYMENT}")
 SPEC=$(
   cat <<EOF
 {
@@ -77,7 +104,14 @@ SPEC=$(
 EOF
 )
 
-${K} scale --replicas=0 deploy/"${DEPLOYMENT_NAME}" --timeout=5m
-${K} wait --for=delete pods -l app.kubernetes.io/name="${DEPLOYMENT_NAME}" --timeout=5m >/dev/null 2>&1 || true
-${K} run -it --rm debug-"${DEPLOYMENT_NAME}" --restart=Never --image="${IMAGE}" --overrides="${SPEC}"
-${K} scale --replicas=1 deploy/"${DEPLOYMENT_NAME}" --timeout=5m
+if [[ ${DBG_TARGET} == "cosmosfullnode" ]]; then
+  disable_cosmosfullnode "${DEPLOYMENT_NAME}" "${POD_NAME}"
+  ${K} wait --for=delete pods -l app.kubernetes.io/name="${POD_NAME}" --timeout=5m >/dev/null 2>&1 || true
+  ${K} run -it --rm debug-"${POD_NAME}" --restart=Never --image="${IMAGE}" --overrides="${SPEC}"
+  enable_cosmosfullnode "${DEPLOYMENT_NAME}" "${POD_NAME}"
+else
+  ${K} scale --replicas=0 deploy/"${DEPLOYMENT_NAME}" --timeout=5m
+  ${K} wait --for=delete pods -l app.kubernetes.io/name="${DEPLOYMENT_NAME}" --timeout=5m >/dev/null 2>&1 || true
+  ${K} run -it --rm debug-"${DEPLOYMENT_NAME}" --restart=Never --image="${IMAGE}" --overrides="${SPEC}"
+  ${K} scale --replicas=1 deploy/"${DEPLOYMENT_NAME}" --timeout=5m
+fi

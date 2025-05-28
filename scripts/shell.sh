@@ -9,6 +9,9 @@ case $SERVICE in
   midgard | midgard-timescaledb)
     kubectl exec -it -n "$NAME" sts/"$SERVICE" -- sh
     ;;
+  thornode | bifrost)
+    kubectl exec -it -n "$NAME" $SERVICE-0 -- sh
+    ;;
   *)
     kubectl exec -it -n "$NAME" deploy/"$SERVICE" -- sh
     ;;

@@ -1,0 +1,5 @@
+# Default values for cosmos-operator.
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+image: ghcr.io/strangelove-ventures/cosmos-operator:v0.25.0-rc10@sha256:5d6025b0866e800a56c2be33428a01ed9f9af193eba949e595c28fdee0c373a0

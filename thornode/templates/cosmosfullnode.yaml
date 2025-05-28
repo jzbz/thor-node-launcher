@@ -1,0 +1,415 @@
+apiVersion: cosmos.strange.love/v1
+kind: CosmosFullNode
+metadata:
+  name: {{ include "thornode.fullname" . }}
+  labels:
+    {{- include "thornode.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  serviceAccountName: {{ include "thornode.serviceAccountName" . }}
+  # This is for both FullNode and Validator since a remote signer (e.g. horcrux) 
+  # is not yet supported for THORChain validators deployed with node-launcher.
+  type: FullNode 
+  chain:
+    config:
+      rpcListenAddress: tcp://0.0.0.0:{{ include "thornode.rpc" . }}
+      p2pListenAddress: tcp://0.0.0.0:{{ include "thornode.p2p" . }}
+    chainID: {{ include "thornode.chainID" . }}
+    binary: thornode
+    network: {{ include "thornode.net" . }} 
+    versions:
+      {{- toYaml .Values.versions | nindent 6 }}
+  podTemplate:
+    probes:
+      strategy: Reachable
+    metadata:
+      labels:
+        {{- include "thornode.selectorLabels" . | nindent 8 }}
+  {{- with .Values.imagePullSecrets }}
+    imagePullSecrets:
+      {{- toYaml . | nindent 6 }}
+  {{- end }}
+
+    {{- if .Values.priorityClassName }}
+    priorityClassName: {{ .Values.priorityClassName }}
+    {{- end }}
+
+    initContainers:
+    - name: init-external-ip
+      image: alpine/k8s:{{ .Values.global.images.alpineK8s.tag }}@sha256:{{ .Values.global.images.alpineK8s.hash }}
+      imagePullPolicy: IfNotPresent
+      {{- if .Values.global.gateway.enabled }}
+      command: ['/scripts/external-ip.sh', 'false', '{{ .Values.global.gateway.name }}', '{{ include "thornode.fullname" . }}-external-ip']
+      {{- else }}
+      command: ['/scripts/external-ip.sh', 'false', '{{ include "thornode.fullname" . }}', '{{ include "thornode.fullname" . }}-external-ip']
+      {{- end }}
+      volumeMounts:
+      - name: scripts
+        mountPath: /scripts
+      {{- include "thornode.rootSecurityContext" . | nindent 6 }}
+
+    # Disable cosmos-operator config-overlay feature for now.
+    - name: genesis-init
+      {{- include "thornode.noopBusybox" . | nindent 6 }}
+    - name: chain-init
+      {{- include "thornode.noopBusybox" . | nindent 6 }}
+    - name: config-merge
+      {{- include "thornode.noopBusybox" . | nindent 6 }}
+
+    - name: version-check
+      {{- include "thornode.rootSecurityContext" . | nindent 6 }}
+      {{- include "thornode.versionCheckEnv" . | nindent 6 }}
+      command:
+        - /manager
+        - versioncheck
+      {{- if eq .Values.type "genesis" }}
+        - --continue
+      {{- end }}
+
+    {{- if default .Values.peer .Values.global.peer }}
+    - name: init-peer
+      {{- include "thornode.canonicalBusybox" . | nindent 6 }}
+      command: ['sh', '-c', 'until nc -zv {{ default .Values.peer .Values.global.peer }}:{{ include "thornode.rpc" . }}; do echo waiting for peer thornode; sleep 2; done']
+    {{- end }}
+
+    {{- if .Values.peerApi }}
+    - name: init-peer-api
+      {{- include "thornode.canonicalBusybox" . | nindent 6 }}
+      command: ['sh', '-c', "until nc -zv {{ .Values.peerApi }}:1317; do echo waiting for peer thornode; sleep 2; done"]
+    {{- end }}
+    containers:
+      - name: node
+        {{- include "thornode.rootSecurityContext" . | nindent 8 }}
+        imagePullPolicy: IfNotPresent
+        command:
+          -  /scripts/{{ .Values.type }}.sh
+        volumeMounts:
+          - name: vol-chain-home
+            mountPath: /home/operator/cosmos
+          - name: scripts
+            mountPath: /kube-scripts/
+        env:
+          - name: HOME
+            value: /home/operator/cosmos
+          - name: EXTERNAL_IP
+            valueFrom:
+              configMapKeyRef:
+                name: {{ include "thornode.fullname" . }}-external-ip
+                key: externalIP
+          - name: VALIDATOR
+            {{- if eq .Values.type "fullnode" }}
+            value: "false"
+            {{- else }}
+            value: "true"
+            {{- end }}
+          - name: PEER
+            value: {{ default .Values.peer .Values.global.peer }}
+          - name: PEER_API
+            value: {{ .Values.peerApi }}
+          - name: DEBUG
+            value: "{{ .Values.debug }}"
+          - name: NET
+            value: {{ include "thornode.net" . }}
+          - name: CHAIN_HOME_FOLDER
+            value: /home/operator/cosmos/.thornode
+          - name: SIGNER_NAME
+            value: {{ .Values.signer.name }}
+          - name: SIGNER_PASSWD
+            {{- if default .Values.signer.passwordSecret .Values.global.passwordSecret }}
+            valueFrom:
+              secretKeyRef:
+                name: {{ default .Values.signer.passwordSecret .Values.global.passwordSecret }}
+                key: password
+            {{- else}}
+            value: {{ .Values.signer.password }}
+            {{- end }}
+          - name: CHAIN_ID
+            value: {{ include "thornode.chainID" . }}
+          - name: THOR_AUTO_STATE_SYNC_ENABLED
+            value: "{{ .Values.statesync.auto }}"
+          - name: THOR_COSMOS_STATE_SYNC_SNAPSHOT_INTERVAL
+            value: "{{ .Values.statesync.snapshotInterval }}"
+          - name: THOR_TENDERMINT_LOG_FORMAT
+            value: "json"
+          - name: THOR_COSMOS_EBIFROST_ADDRESS
+            value: 0.0.0.0:{{ include "thornode.ebifrost" . }}
+          - name: SIGNER_SEED_PHRASE
+            valueFrom:
+              secretKeyRef:
+                name: {{ default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret }}
+                key: mnemonic
+          {{- range $key, $value := .Values.env }}
+          - name: {{ $key }}
+            value: {{ $value | quote }}
+          {{- end }}
+        ports:
+          - name: api
+            containerPort: {{ .Values.service.port.api }}
+            protocol: TCP
+          - name: grpc
+            containerPort: {{ include "thornode.grpc" . }}
+            protocol: TCP
+          - name: ebifrost
+            containerPort: {{ include "thornode.ebifrost" . }}
+            protocol: TCP
+          - name: prometheus
+            containerPort: 26660
+            protocol: TCP
+        livenessProbe:
+          timeoutSeconds: 10
+          httpGet:
+            path: /status
+            port: rpc
+        startupProbe:
+          failureThreshold: 30
+          timeoutSeconds: 10
+          httpGet:
+            path: /status
+            port: rpc
+        readinessProbe:
+          timeoutSeconds: 10
+          httpGet:
+            path: /status
+            port: rpc
+        resources:
+          {{- toYaml .Values.resources | nindent 10 }}
+      - name: version-check-interval
+        {{- include "thornode.rootSecurityContext" . | nindent 8 }}
+        {{- include "thornode.versionCheckEnv" . | nindent 8 }}
+    volumes:
+    - name: vol-chain-home
+    {{- if and .Values.persistence.enabled (not .Values.persistence.hostPath) }}
+      persistentVolumeClaim:
+        claimName: {{ if .Values.persistence.existingClaim }}{{ .Values.persistence.existingClaim }}{{- else }}{{ template "thornode.fullname" . }}{{- end }}
+    {{- else if and .Values.persistence.enabled .Values.persistence.hostPath }}
+      hostPath:
+        path: {{ .Values.persistence.hostPath }}
+        type: DirectoryOrCreate
+    {{- else }}
+      emptyDir: {}
+    {{- end }}
+    - name: scripts
+      configMap:
+        name: {{ include "thornode.fullname" . }}-scripts
+        defaultMode: 0777
+    - name: configs
+      configMap:
+        name: {{ include "thornode.fullname" . }}-configs
+        defaultMode: 0666
+    {{- with .Values.nodeSelector }}
+    nodeSelector:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+  {{- with .Values.affinity }}
+    affinity:
+      {{- toYaml . | nindent 6 }}
+  {{- end }}
+  {{- with .Values.tolerations }}
+    tolerations:
+      {{- toYaml . | nindent 6 }}
+  {{- end }}
+
+  additionalVersionedPods:
+    - name: {{ include "bifrost.fullname" . }}
+      metadata:
+        labels:
+          {{- include "bifrost.selectorLabels" . | nindent 10 }}
+    {{- with .Values.bifrost.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+    {{- end }}
+      serviceAccountName: {{ include "bifrost.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.bifrost.podSecurityContext | nindent 8 }}
+
+      {{- if .Values.bifrost.priorityClassName }}
+      priorityClassName: {{ .Values.bifrost.priorityClassName }}
+      {{- end }}
+
+      initContainers:
+      - name: init-external-ip
+        image: alpine/k8s:{{ .Values.global.images.alpineK8s.tag }}@sha256:{{ .Values.global.images.alpineK8s.hash }}
+        imagePullPolicy: IfNotPresent
+        {{- if .Values.global.gateway.enabled }}
+        command: ['/scripts/external-ip.sh', 'false', '{{ .Values.global.gateway.name }}', '{{ include "bifrost.fullname" . }}-external-ip']
+        {{- else }}
+        command: ['/scripts/external-ip.sh', 'false', '{{ include "bifrost.fullname" . }}', '{{ include "bifrost.fullname" . }}-external-ip']
+        {{- end }}
+        volumeMounts:
+        - name: scripts
+          mountPath: /scripts
+      - name: init-keepalive
+        image: busybox:{{ .Values.global.images.busybox.tag }}@sha256:{{ .Values.global.images.busybox.hash }}
+        imagePullPolicy: IfNotPresent
+        command:
+        - /bin/sh
+        - -c
+        - |
+          sysctl -w net.ipv4.tcp_keepalive_time=120
+          sysctl -w net.ipv4.tcp_keepalive_intvl=60
+          sysctl -w net.ipv4.tcp_keepalive_probes=3
+        securityContext:
+          privileged: true
+      - name: init-thorchain
+        image: busybox:{{ .Values.global.images.busybox.tag }}@sha256:{{ .Values.global.images.busybox.hash }}
+        imagePullPolicy: IfNotPresent
+        command: ['sh', '-c', 'until nc -zv {{ .Values.bifrost.thorApi }}; do echo waiting for thornode; sleep 2; done']
+      containers:
+        - name: bifrost
+          securityContext:
+            {{- toYaml .Values.bifrost.securityContext | nindent 12 }}
+          imagePullPolicy: IfNotPresent
+          command: ["/scripts/bifrost.sh"]
+          {{- if .Values.bifrost.debug }}
+          args: ["bifrost", "-l", "debug"]
+          {{- else }}
+          args: ["bifrost"]
+          {{- end }}
+          volumeMounts:
+            - mountPath: /var/data/bifrost
+              name: data
+              subPath: data
+            - mountPath: /root/.thornode
+              name: data
+              subPath: thornode
+            - mountPath: /etc/bifrost
+              name: data
+              subPath: etc
+          env:
+            - name: EXTERNAL_IP
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "bifrost.fullname" . }}-external-ip
+                  key: externalIP
+            # VALIDATOR is used by /scripts/node-status.sh to enable chain sync checks.
+            - name: VALIDATOR
+              value: "true"
+            - name: NET
+              value: {{ include "bifrost.net" . }}
+            - name: CHAIN_API
+              value: {{ .Values.bifrost.thorApi }}
+            - name: CHAIN_RPC
+              value: {{ include "bifrost.thorDaemon" . }}
+            - name: BIFROST_THORCHAIN_CHAIN_EBIFROST
+              value: {{ include "bifrost.thorEBifrost" . }}
+            - name: BTC_HOST
+              value: {{ include "bifrost.bitcoinDaemon" . }}
+            - name: LTC_HOST
+              value: {{ include "bifrost.litecoinDaemon" . }}
+            - name: BCH_HOST
+              value: {{ include "bifrost.bitcoinCashDaemon" . }}
+            - name: DOGE_HOST
+              value: {{ include "bifrost.dogecoinDaemon" . }}
+            - name: GAIA_HOST
+              value: {{ include "bifrost.gaiaDaemon" . }}
+            - name: GAIA_GRPC_HOST
+              value: {{ include "bifrost.gaiaDaemonGRPC" . }}
+            - name: GAIA_GRPC_TLS
+              value: "{{ include "bifrost.gaiaDaemonGRPCTLS" . }}"
+            - name: AVAX_HOST
+              value: {{ include "bifrost.avaxDaemon" . }}
+            {{- if not .Values.bifrost.litecoinDaemon.enabled }}
+            - name: LTC_DISABLED
+              value: "true"
+            {{- end}}
+            {{- if not .Values.bifrost.dogecoinDaemon.enabled }}
+            - name: DOGE_DISABLED
+              value: "true"
+            {{- end}}
+            {{- if not .Values.bifrost.gaiaDaemon.enabled }}
+            - name: GAIA_DISABLED
+              value: "true"
+            {{- end}}
+            {{- if not .Values.bifrost.avaxDaemon.enabled }}
+            - name: AVAX_DISABLED
+              value: "true"
+            {{- end}}
+            - name: ETH_HOST
+              value: {{ include "bifrost.ethereumDaemon" . }}
+            - name: PEER
+              value: {{ default .Values.bifrost.peer .Values.global.peer }}
+            - name: SIGNER_NAME
+              value: {{ .Values.signer.name }}
+            - name: SIGNER_PASSWD
+              {{- if default .Values.signer.passwordSecret .Values.global.passwordSecret }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ default .Values.signer.passwordSecret .Values.global.passwordSecret }}
+                  key: password
+              {{- else}}
+              value: {{ .Values.signer.password }}
+              {{- end }}
+            {{- if default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret }}
+            - name: SIGNER_SEED_PHRASE
+              valueFrom:
+                secretKeyRef:
+                  name: {{ default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret }}
+                  key: mnemonic
+            {{- end }}
+            - name: CHAIN_ID
+              value: {{ include "bifrost.chainID" . }}
+            {{- range $key, $value := .Values.bifrost.env }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- range $env := .Values.bifrost.secretEnv }}
+            - name: {{ $env }}
+              valueFrom:
+                secretKeyRef:
+                  name: bifrost
+                  key: {{ $env }}
+            {{- end }}
+          ports:
+            - name: p2p
+              containerPort: {{ .Values.bifrost.service.port.p2p }}
+              protocol: TCP
+            - name: http
+              containerPort: {{ .Values.bifrost.service.port.http }}
+              protocol: TCP
+            - name: prometheus
+              containerPort: 9000
+              protocol: TCP
+          resources:
+            {{- toYaml .Values.bifrost.resources | nindent 12 }}
+
+      volumes:
+      - name: data
+      {{- if and .Values.bifrost.persistence.enabled (not .Values.bifrost.persistence.hostPath) }}
+        persistentVolumeClaim:
+          claimName: {{ if .Values.bifrost.persistence.existingClaim }}{{ .Values.bifrost.persistence.existingClaim }}{{- else }}{{ template "bifrost.fullname" . }}{{- end }}
+      {{- else if and .Values.bifrost.persistence.enabled .Values.bifrost.persistence.hostPath }}
+        hostPath:
+          path: {{ .Values.bifrost.persistence.hostPath }}
+          type: DirectoryOrCreate
+      {{- else }}
+        emptyDir: {}
+      {{- end }}
+      - name: scripts
+        configMap:
+          name: {{ include "bifrost.fullname" . }}-scripts
+          defaultMode: 0777
+      {{- with .Values.bifrost.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- with .Values.bifrost.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+    {{- end }}
+    {{- with .Values.bifrost.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+    {{- end }}
+
+
+  # Not required for THORChain since PVC is being overridden.
+  # TODO revisit this to enable cosmos-operator features such as auto-expansion and snapshot-restore.
+  volumeClaimTemplate:
+    resources:
+      requests:
+        storage: 5Mi
+    {{- if .Values.persistence.storageClass }}
+    storageClassName: "{{ .Values.persistence.storageClass }}"
+    {{- else }}
+    storageClassName: "{{ .Values.persistence.storageClassDefault }}"
+    {{- end }}

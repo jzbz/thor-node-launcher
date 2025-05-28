@@ -30,7 +30,7 @@ kubectl -n "$NAME" delete configmap gateway-external-ip
 
 # delete thornode resources
 echo -e "$beige=> Recycling THORNode - deleting thornode resources...$reset"
-kubectl -n "$NAME" delete deployment thornode
+kubectl -n "$NAME" delete cosmosfullnode thornode
 kubectl -n "$NAME" delete configmap thornode-external-ip
 kubectl -n "$NAME" delete secret thornode-password
 kubectl -n "$NAME" delete secret thornode-mnemonic

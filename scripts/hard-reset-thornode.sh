@@ -18,7 +18,7 @@ echo
 warn "Destructive command, be careful, your service data volume data will be wiped out and restarted to sync from scratch"
 confirm
 
-IMAGE=$(kubectl -n "$NAME" get deploy/thornode -o jsonpath='{$.spec.template.spec.containers[:1].image}')
+IMAGE=$(kubectl -n "$NAME" get pod thornode-0 -o jsonpath='{$.spec.containers[0].image}')
 SPEC=$(
   cat <<EOF
 {
@@ -44,8 +44,7 @@ SPEC=$(
 EOF
 )
 
-kubectl scale -n "$NAME" --replicas=0 deploy/thornode --timeout=5m
-kubectl wait --for=delete pods -l app.kubernetes.io/name=thornode -n "$NAME" --timeout=5m >/dev/null 2>&1 || true
+disable_thornode thornode
+kubectl wait --for=delete pods -l app.kubernetes.io/name=thornode -n "${NAME}" --timeout=5m >/dev/null 2>&1 || true
 kubectl run -n "$NAME" -it reset-thornode --rm --restart=Never --image="$IMAGE" --overrides="$SPEC"
-
-kubectl scale -n "$NAME" --replicas=1 deploy/thornode --timeout=5m
+enable_thornode thornode

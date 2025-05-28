@@ -4,6 +4,7 @@ metadata:
   name: {{ include "bifrost.fullname" . }}
   labels:
     {{- include "bifrost.labels" . | nindent 4 }}
+    {{- include "bifrost.selectorLabels" . | nindent 4 }}
   annotations:
     # AWS
     service.beta.kubernetes.io/aws-load-balancer-cross-zone-load-balancing-enabled: "true"
@@ -11,16 +12,16 @@ metadata:
     service.beta.kubernetes.io/aws-load-balancer-proxy-protocol: "*"
     service.beta.kubernetes.io/aws-load-balancer-type: "nlb"
 spec:
-  type: {{ .Values.service.type }}
-  {{- if ne "ClusterIP" .Values.service.type }}
+  type: {{ .Values.bifrost.service.type }}
+  {{- if ne "ClusterIP" .Values.bifrost.service.type }}
   externalTrafficPolicy: Local
   {{- end }}
   ports:
-    - port: {{ .Values.service.port.http }}
+    - port: {{ .Values.bifrost.service.port.http }}
       targetPort: http
       protocol: TCP
       name: http
-    - port: {{ .Values.service.port.p2p }}
+    - port: {{ .Values.bifrost.service.port.p2p }}
       targetPort: p2p
       protocol: TCP
       name: p2p
