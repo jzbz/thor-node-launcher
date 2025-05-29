@@ -88,7 +88,7 @@ spec:
           - name: CARDANO_BIND_ADDR
             value: 0.0.0.0
         startupProbe:
-          failureThreshold: 600  # 5 hours, some forks require long init
+          failureThreshold: 1200  # 10 hours, some forks require long init
           periodSeconds: 30
           timeoutSeconds: 10
           exec:
