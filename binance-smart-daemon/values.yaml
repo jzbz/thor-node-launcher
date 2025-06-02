@@ -8,8 +8,8 @@ replicaCount: 1
 
 image:
   name: registry.gitlab.com/thorchain/devops/node-launcher
-  tag: binance-smart-daemon-1.5.12
-  hash: 269025aa444d4b1f91b7d7002e1354f45ec670e557dcd08eb12982c4817a896b
+  tag: binance-smart-daemon-1.5.13
+  hash: af76c1369dd4c342220500cd3209223cec10e296f636aabedeb0fb79b83585da
 
 # type of snapshot to take, either "full" or "fast"
 # see: https://github.com/48Club/bsc-snapshots?tab=readme-ov-file#geth
