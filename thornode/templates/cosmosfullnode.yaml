@@ -10,6 +10,9 @@ spec:
   # This is for both FullNode and Validator since a remote signer (e.g. horcrux) 
   # is not yet supported for THORChain validators deployed with node-launcher.
   type: FullNode 
+  service:
+    p2pTemplate:
+      type: ClusterIP
   chain:
     config:
       rpcListenAddress: tcp://0.0.0.0:{{ include "thornode.rpc" . }}
@@ -209,6 +212,7 @@ spec:
       {{- toYaml . | nindent 6 }}
   {{- end }}
 
+  {{- if .Values.bifrost.enabled }}
   additionalVersionedPods:
     - name: {{ include "bifrost.fullname" . }}
       metadata:
@@ -400,6 +404,7 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
     {{- end }}
+  {{- end }}
 
 
   # Not required for THORChain since PVC is being overridden.

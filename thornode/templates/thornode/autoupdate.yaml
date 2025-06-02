@@ -31,6 +31,9 @@ rules:
 - apiGroups: ["cosmos.strange.love"]
   resources: ["cosmosfullnodes"]
   verbs: ["get", "patch"]
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["get", "patch"]
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -40,11 +43,11 @@ metadata:
     {{- include "thornode.labels" . | nindent 4 }}
 spec:
   schedule: "0 * * * *"
-  successfulJobsHistoryLimit: 6
-  failedJobsHistoryLimit: 6
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
   jobTemplate:
     spec:
-      backoffLimit: 0
+      backoffLimit: 2
       template:
         spec:
           restartPolicy: Never

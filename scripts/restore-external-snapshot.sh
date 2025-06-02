@@ -101,7 +101,7 @@ kubectl exec -n "${NAME}" -it restore-external-thornode -- aria2c \
   "${PROVIDER}/snapshots/thornode/${HEIGHT}.tar.gz"
 
 echo "extracting snapshot..."
-kubectl exec -n "${NAME}" -it restore-external-thornode -- sh -c "pv \"/root/${HEIGHT}.tar.gz\" | tar xzf - -C /root/.thornode/"
+kubectl exec -n "${NAME}" -it restore-external-thornode -- sh -c "mkdir /root/.thornode; pv \"/root/${HEIGHT}.tar.gz\" | tar xzf - -C /root/.thornode/"
 
 echo "removing snapshot..."
 kubectl exec -n "${NAME}" -it restore-external-thornode -- rm -rf "/root/${HEIGHT}.tar.gz"

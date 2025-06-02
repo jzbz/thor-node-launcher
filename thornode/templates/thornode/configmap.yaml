@@ -173,7 +173,7 @@ data:
     fi
 
     # abort if we are already up to date
-    THORNODE_VERSION=$(echo $THORNODE_IMAGE | awk -F- '{print $3}')
+    THORNODE_VERSION=$(echo $THORNODE_IMAGE | awk -F- '{print $NF}')
     if [[ "$THORNODE_VERSION" == "$NET_VERSION" ]]; then
       echo "current thornode version $THORNODE_VERSION is up to date"
       exit 0
@@ -185,6 +185,6 @@ data:
     echo "new image $NEW_IMAGE"
 
     # append the new version to the chain versions, to apply at current height
-    CURRENT_HEIGHT=$(thornode status --node "tcp://localhost:$THORNODE_SERVICE_PORT_RPC" | jq -r '.SyncInfo.latest_block_height')
-    PATCH=$(kubectl get cosmosfullnode -n thornode thornode -o=json | jq "{spec: { chain: { versions: ( .spec.chain.versions + [{\"height\":${CURRENT_HEIGHT},\"image\":\"${NEW_IMAGE}\"}]) }}}")
+    CURRENT_HEIGHT=$(curl -s "http://thornode:$THORNODE_SERVICE_PORT_RPC/status" | jq -r '.result.sync_info.latest_block_height')
+    PATCH=$(kubectl get cosmosfullnode thornode -o=json | jq "{spec: { chain: { versions: ( .spec.chain.versions + [{\"height\":${CURRENT_HEIGHT},\"image\":\"${NEW_IMAGE}\"}]) }}}")
     kubectl patch cosmosfullnodes thornode -p "$PATCH" --type=merge
