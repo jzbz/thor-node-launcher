@@ -38,7 +38,6 @@ Common labels
 {{- define "gaia-daemon.labels" -}}
 helm.sh/chart: {{ include "gaia-daemon.chart" . }}
 {{ include "gaia-daemon.selectorLabels" . }}
-app.kubernetes.io/version: {{ .Values.image.tag }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 
@@ -47,7 +46,6 @@ Selector labels
 */}}
 {{- define "gaia-daemon.selectorLabels" -}}
 app.kubernetes.io/name: {{ include "gaia-daemon.name" . }}
-app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
 {{/*

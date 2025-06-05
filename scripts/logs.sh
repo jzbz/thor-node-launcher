@@ -9,7 +9,7 @@ case $SERVICE in
   midgard | midgard-timescaledb)
     kubectl logs -f -n "$NAME" sts/"$SERVICE"
     ;;
-  thornode | bifrost)
+  thornode | bifrost | gaia-daemon)
     kubectl logs -f -n "$NAME" "$SERVICE"-0
     ;;
   ethereum-daemon)

@@ -51,10 +51,10 @@ case ${SERVICE} in
     ;;
 
   gaia-daemon)
-    kubectl scale -n "${NAME}" --replicas=0 deploy/gaia-daemon --timeout=5m
+    disable_cosmosfullnode gaia-daemon gaia-daemon
     kubectl wait --for=delete pods -l app.kubernetes.io/name=gaia-daemon -n "${NAME}" --timeout=5m >/dev/null 2>&1 || true
-    kubectl run -n "${NAME}" -it reset-gaia --rm --restart=Never --image=busybox --overrides='{"apiVersion": "v1", "spec": {"containers": [{"command": ["sh", "-c", "rm -rf /root/.gaia/data"], "name": "reset-gaia", "stdin": true, "stdinOnce": true, "tty": true, "image": "busybox", "volumeMounts": [{"mountPath": "/root/.gaia", "name":"data"}]}], "volumes": [{"name": "data", "persistentVolumeClaim": {"claimName": "gaia-daemon"}}]}}'
-    kubectl scale -n "${NAME}" --replicas=1 deploy/gaia-daemon --timeout=5m
+    kubectl run -n "${NAME}" -it reset-gaia-daemon --rm --restart=Never --image=busybox --overrides='{"apiVersion": "v1", "spec": {"containers": [{"command": ["sh", "-c", "rm -rf /data/*"], "name": "reset-gaia-daemon", "stdin": true, "stdinOnce": true, "tty": true, "image": "busybox", "volumeMounts": [{"mountPath": "/data", "name":"data"}]}], "volumes": [{"name": "data", "persistentVolumeClaim": {"claimName": "gaia-daemon"}}]}}'
+    enable_cosmosfullnode gaia-daemon gaia-daemon
     ;;
 
   ethereum-daemon-execution)

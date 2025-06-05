@@ -2,24 +2,24 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
+versions:
+  - height: 0
+    image: registry.gitlab.com/thorchain/devops/node-launcher:gaia-daemon-23.3.0@sha256:bbdd4108527c927a45ba503f10e09e2440b779de241f26394ed1f814f9c05405
+  - height: 26131400
+    image: registry.gitlab.com/thorchain/devops/node-launcher:gaia-daemon-24.0.0@sha256:5ec352d1cb939229ff9974d5abab7a9e3e8a47c90fea026dd9eb7c8ae16340ea
+
 net: mainnet
 
 replicaCount: 1
 
-image:
-  name: registry.gitlab.com/thorchain/devops/node-launcher
-  tag: gaia-daemon-24.0.0
-  hash: 5ec352d1cb939229ff9974d5abab7a9e3e8a47c90fea026dd9eb7c8ae16340ea
-
-flags:
-# Manually pass known good peers from somewhere like: https://polkachu.com/live_peers/cosmos
-# - --p2p.persistent_peers=648742a99b2714a442506bd5dbefe74c40346fbd@18.225.13.106:26656,...
+# via https://polkachu.com/api/v2/chain_snapshots/cosmos/mainnet or another provider
+snapshotURL: https://snapshots.polkachu.com/snapshots/cosmos/cosmos_26038960.tar.lz4
+addrbookURL: https://snapshots.polkachu.com/addrbook/cosmos/addrbook.json
+genesisURL: https://github.com/cosmos/mainnet/raw/master/genesis/genesis.cosmoshub-4.json.gz
 
 imagePullSecrets: []
 nameOverride: ""
 fullnameOverride: ""
-
-hostNetwork: false
 
 service:
   type: ClusterIP
@@ -60,18 +60,6 @@ persistence:
     stagenet: 250Gi
   accessMode: ReadWriteOnce
   # storageClass: "-"
-
-podSecurityContext:
-  fsGroup: 1000
-
-securityContext:
-  {}
-  # capabilities:
-  #   drop:
-  #   - ALL
-  # readOnlyRootFilesystem: true
-  # runAsNonRoot: true
-  # runAsUser: 1000
 
 resources:
   requests:

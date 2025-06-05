@@ -1,0 +1,72 @@
+apiVersion: cosmos.strange.love/v1
+kind: CosmosFullNode
+metadata:
+  name: {{ include "gaia-daemon.fullname" . }}
+  labels:
+    {{- include "gaia-daemon.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  serviceAccountName: gaia-daemon
+  type: FullNode 
+  service:
+    p2pTemplate:
+      type: ClusterIP
+  chain:
+    network: mainnet
+    chainID: cosmoshub-4
+    binary: /gaiad
+    genesisURL: {{ .Values.genesisURL }}
+    snapshotURL: {{ .Values.snapshotURL }}
+    addrbookURL: {{ .Values.addrbookURL }}
+    versions:
+      {{- toYaml .Values.versions | nindent 6 }}
+    app:
+      minGasPrice: "0.0025uatom"
+  podTemplate:
+    probes:
+      strategy: Reachable
+    metadata:
+      labels:
+        {{- include "gaia-daemon.selectorLabels" . | nindent 8 }}
+    resources:
+      {{- toYaml .Values.resources | nindent 6 }}
+  {{- with .Values.imagePullSecrets }}
+    imagePullSecrets:
+      {{- toYaml . | nindent 6 }}
+  {{- end }}
+    volumes:
+      - name: scripts
+        configMap:
+          name: {{ include "gaia-daemon.fullname" . }}-scripts
+          defaultMode: 0777
+      - name: vol-chain-home
+      {{- if .Values.persistence.enabled }}
+        persistentVolumeClaim:
+          claimName: {{ template "gaia-daemon.fullname" . }}
+      {{- else }}
+        emptyDir: {}
+      {{- end }}
+    {{- with .Values.nodeSelector }}
+    nodeSelector:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with .Values.affinity }}
+    affinity:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with .Values.tolerations }}
+    tolerations:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+
+
+  # TODO: in the future use the operator controlled pvc as primary
+  volumeClaimTemplate:
+    resources:
+      requests:
+        storage: 1Gi
+    {{- if .Values.persistence.storageClass }}
+    storageClassName: "{{ .Values.persistence.storageClass }}"
+    {{- else }}
+    storageClassName: "{{ .Values.persistence.storageClassDefault }}"
+    {{- end }}

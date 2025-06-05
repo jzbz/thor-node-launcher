@@ -54,6 +54,9 @@ case "$SERVICE" in
   "bifrost")
     disable_cosmosfullnode thornode bifrost
     ;;
+  "gaia-daemon")
+    disable_cosmosfullnode gaia-daemon gaia-daemon
+    ;;
   "midgard")
     kubectl scale -n "$NAME" --replicas=0 sts/midgard-timescaledb --timeout=5m
     kubectl wait --for=delete pods midgard-timescaledb-0 -n "$NAME" --timeout=5m >/dev/null 2>&1 || true
@@ -75,6 +78,9 @@ case "$SERVICE" in
     ;;
   "bifrost")
     enable_cosmosfullnode thornode bifrost
+    ;;
+  "gaia-daemon")
+    enable_cosmosfullnode gaia-daemon gaia-daemon
     ;;
   "midgard")
     kubectl scale -n "$NAME" --replicas=1 sts/midgard-timescaledb --timeout=5m

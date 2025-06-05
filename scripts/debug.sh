@@ -35,22 +35,30 @@ DEPLOYMENT_NAME="${MENU_SELECTED}"
 POD_NAME="${DEPLOYMENT_NAME}"
 DEPLOYMENT=$(${K} get ${DBG_TARGET}/"${DEPLOYMENT_NAME}" -o json)
 
-# select thornode or bifrost if this is cosmosfullnode
 if [[ ${DBG_TARGET} == "cosmosfullnode" ]]; then
-  echo "=> Select cosmosfullnode component"
-  SPEC_PATH=".spec.podTemplate"
-  menu_default thornode bifrost
-  if [[ ${MENU_SELECTED} == "bifrost" ]]; then
-    SPEC_PATH=".spec.additionalVersionedPods[0]"
-    POD_NAME="bifrost"
+  if [[ ${DEPLOYMENT_NAME} == "thornode" ]]; then
+    echo "=> Select cosmosfullnode component"
+    SPEC_PATH=".spec.podTemplate"
+    menu_default thornode bifrost
+    if [[ ${MENU_SELECTED} == "bifrost" ]]; then
+      SPEC_PATH=".spec.additionalVersionedPods[0]"
+      POD_NAME="bifrost"
+    fi
+    CONTAINERS=$(jq "${SPEC_PATH}.containers" <<<"${DEPLOYMENT}")
+  else
+    POD=$(${K} get pod "${DEPLOYMENT_NAME}-0" -o json)
+    SPEC_PATH=".spec"
+    CONTAINERS=$(jq "${SPEC_PATH}.containers" <<<"${POD}")
   fi
 fi
 
 # select container in deployment if multiple exist
-CONTAINERS=$(jq "${SPEC_PATH}.containers" <<<"${DEPLOYMENT}")
 if jq --exit-status 'length == 1' <<<"${CONTAINERS}" >/dev/null; then
   CONTAINER_NAME=$(jq -r '.[0].name' <<<"${CONTAINERS}")
   CONTAINER=$(jq -r '.[0]' <<<"${CONTAINERS}")
+elif [[ ${DEPLOYMENT_NAME} != "thornode" ]]; then
+  CONTAINER_NAME="node"
+  CONTAINER=$(jq -r '.[] | select(.name == "'"${CONTAINER_NAME}"'")' <<<"${CONTAINERS}")
 else
   echo "=> Select container to debug"
   CONTAINER_NAMES=$(jq -r '.[].name' <<<"${CONTAINERS}")
@@ -92,6 +100,9 @@ CONTAINER=$(jq 'del(.livenessProbe)' <<<"${CONTAINER}")
 
 # create the run container spec
 VOLUMES=$(jq "${SPEC_PATH}.volumes" <<<"${DEPLOYMENT}")
+if [[ ${DBG_TARGET} == "cosmosfullnode" ]] && [[ ${DEPLOYMENT_NAME} != "thornode" ]]; then
+  VOLUMES=$(jq "${SPEC_PATH}.volumes" <<<"${POD}")
+fi
 SPEC=$(
   cat <<EOF
 {
