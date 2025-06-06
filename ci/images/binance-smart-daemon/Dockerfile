@@ -1,11 +1,11 @@
-FROM debian:11-slim
+FROM debian:12-slim
 
 COPY version /version
 WORKDIR /home/bsc
 
 RUN TAG="v$(sed 's/-.*//' /version)" && \
   apt-get update && \
-  apt-get install -y --no-install-recommends ca-certificates=20210119 openssl=1.1.1w-0+deb11u1 wget=1.21-1+deb11u1 unzip=6.0-26+deb11u1 && \
+  apt-get install -y --no-install-recommends ca-certificates=20230311 openssl=3.0.16-1~deb12u1 wget=1.21.3-1+deb12u1 unzip=6.0-28 && \
   rm -rf /var/lib/apt/lists/* && \
   useradd --create-home bsc && \
   wget --progress=dot:giga "https://github.com/bnb-chain/bsc/releases/download/$TAG/geth_linux" && \
