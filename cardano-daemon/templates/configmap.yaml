@@ -20,6 +20,7 @@ data:
     if [ ! -f /data/config.json ]; then
       cd /data
       wget https://book.world.dev.cardano.org/environments/mainnet/config.json
+      wget https://book.world.dev.cardano.org/environments/mainnet/checkpoints.json
       wget https://book.world.dev.cardano.org/environments/mainnet/topology.json
       wget https://book.world.dev.cardano.org/environments/mainnet/byron-genesis.json
       wget https://book.world.dev.cardano.org/environments/mainnet/shelley-genesis.json

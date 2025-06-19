@@ -8,8 +8,8 @@ replicaCount: 1
 
 image:
   name: ghcr.io/intersectmbo/cardano-node
-  tag: 10.2.1
-  hash: aced94ffc594ed66728956569edf80ae52cd411285803a9a89a46c74a896a048
+  tag: 10.4.1
+  hash: e21e80c548469d83ac3a74ead81d3feff50a4031e57a3c01178c17c76634f451
 
 flags:
 
