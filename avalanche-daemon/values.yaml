@@ -8,8 +8,8 @@ replicaCount: 1
 
 image:
   name: registry.gitlab.com/thorchain/devops/node-launcher
-  tag: "avalanche-daemon-1.13.1"
-  hash: 692c56b1b7f22940332714cd56e879b0130047efdae02a5af167472c81c5a9a6
+  tag: "avalanche-daemon-1.13.2"
+  hash: 1b00098b708d94ec07cfee2f58b887e9a3b328b166922eddefde9ec73944440e
 
 imagePullSecrets: []
 nameOverride: ""
