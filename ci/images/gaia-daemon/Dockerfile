@@ -12,7 +12,7 @@ COPY version /version
 ENV PACKAGES="curl build-base git bash file linux-headers eudev-dev"
 RUN apk add --no-cache $PACKAGES
 
-ARG SRC_COMMIT=ebb24fa6331979253a9f6810ceefe76c7c4d5fc9
+ARG SRC_COMMIT=070fe2f683b645d4839ec79adfc1ea4309a1f843
 RUN VERSION="$(sed 's/-.*//' /version)" && \
     git init && \
     git remote add origin https://github.com/cosmos/gaia && \
