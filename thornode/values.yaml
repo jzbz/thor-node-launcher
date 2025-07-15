@@ -167,6 +167,9 @@ bifrost:
     # tron chain
     BIFROST_CHAINS_TRON_DISABLED: "true"
 
+    # noble chain
+    BIFROST_CHAINS_NOBLE_DISABLED: "true"
+
   # secretEnv allows for setting sensitive custom environment variables in the Bifrost
   # container that are defined in a secret named "bifrost". At the time of writing, this
   # is primarily intended for client auth configuration for external chain RPC providers.
