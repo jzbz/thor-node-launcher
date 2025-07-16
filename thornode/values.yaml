@@ -7,7 +7,7 @@ type: validator
 
 autoupdate:
   enabled: false
-  nodes: https://thornode.ninerealms.com/thorchain/nodes
+  upgradeProposalsURL: http://thornode:1317/thorchain/upgrade_proposals
 
 signer:
   name: thorchain

@@ -149,42 +149,55 @@ data:
 
     set -euo pipefail
 
-    # retrieve current nodes
-    curl -sL -o /tmp/nodes {{ .Values.autoupdate.nodes }}
+    # retrieve current upgrade proposals
+    curl -sL -o /tmp/upgrade_proposals {{ .Values.autoupdate.upgradeProposalsURL}}
 
-    # lookup version used by 2/3 of the network
-    ACTIVE_NODES=$(jq -r '[.[] | select(.status == "Active")] | length' /tmp/nodes)
-    THRESHOLD=$(($ACTIVE_NODES*2/3))
-    NET_VERSION=$(jq -r "[.[] | select(.status==\"Active\")] | group_by(.version)[] | select(length > $THRESHOLD) | .[0].version" /tmp/nodes)
-
-    # this will be empty if the network does not have >2/3 on a single version
-    if [ -z "$NET_VERSION" ]; then
-      echo "network has not reached 2/3 consensus on version, skipping upgrade"
+    # abort if no proposals found
+    if jq -e '. == null' /tmp/upgrade_proposals >/dev/null; then
+      echo "no upgrade proposals found"
       exit 0
     fi
 
-    # retrieve thornode version
-    THORNODE_IMAGE=$(kubectl get pod thornode-0 -o jsonpath='{$.spec.containers[0].image}')
-
-    # sanity checks
-    if [ -z "$THORNODE_IMAGE" ]; then
-      echo "unable to retrieve thornode image versions"
-      exit 1
+    # abort if no proposals are approved
+    if jq -e '[.[] | select(.approved)] | length == 0' /tmp/upgrade_proposals >/dev/null; then
+      echo "no upgrade proposals approved"
+      exit 0
     fi
 
+    # abort if multiple proposals are approved
+    if jq -e '[.[] | select(.approved)] | length > 1' /tmp/upgrade_proposals >/dev/null; then
+      echo "multiple upgrade proposals approved"
+      exit 0
+    fi
+
+    # abort unless exactly one approved proposal is found
+    APPROVED_PROPOSAL=$(jq -r '.[] | select(.approved)' /tmp/upgrade_proposals)
+
+    # extract the proposal version and height
+    PROPOSAL_VERSION=$(echo "$APPROVED_PROPOSAL" | jq -r '.name')
+    PROPOSAL_HEIGHT=$(echo "$APPROVED_PROPOSAL" | jq -r '.height')
+
+    # get current configured versions
+    COSMOSFULLNODE_JSON=$(kubectl get cosmosfullnode thornode -o=json)
+    CURRENT_VERSIONS=$(echo "$COSMOSFULLNODE_JSON" | jq -c '.spec.chain.versions')
+    LAST_VERSION_IMAGE=$(echo "$CURRENT_VERSIONS" | jq -r '.[-1].image | split("@") | first')
+    LAST_VERSION=$(echo "$COSMOSFULLNODE_JSON" | jq -r '
+      .spec.chain.versions[-1].image |
+      split("@") | first |
+      split("-") | last
+    ')
+
     # abort if we are already up to date
-    THORNODE_VERSION=$(echo $THORNODE_IMAGE | awk -F- '{print $NF}')
-    if [[ "$THORNODE_VERSION" == "$NET_VERSION" ]]; then
-      echo "current thornode version $THORNODE_VERSION is up to date"
+    if [[ "$LAST_VERSION" == "$PROPOSAL_VERSION" ]]; then
+      echo "current latest version in cosmosfullnode is up to date"
       exit 0
     fi
 
     # patch the thornode version
-    NEW_IMAGE=$(echo $(echo $THORNODE_IMAGE | awk 'BEGIN {FS=OFS="-"} {$NF=""}1')$NET_VERSION)
-    echo "updating thornode version $THORNODE_VERSION -> $NET_VERSION"
-    echo "new image $NEW_IMAGE"
+    IMAGE_WITHOUT_VERSION=$(echo "$LAST_VERSION_IMAGE" | awk 'BEGIN {FS=OFS="-"} {$NF=""}1')
+    NEW_IMAGE=$(echo $(echo $IMAGE_WITHOUT_VERSION$PROPOSAL_VERSION)
+    echo "adding proposal version $PROPOSAL_VERSION: $NEW_IMAGE"
 
     # append the new version to the chain versions, to apply at current height
-    CURRENT_HEIGHT=$(curl -s "http://thornode:$THORNODE_SERVICE_PORT_RPC/status" | jq -r '.result.sync_info.latest_block_height')
-    PATCH=$(kubectl get cosmosfullnode thornode -o=json | jq "{spec: { chain: { versions: ( .spec.chain.versions + [{\"height\":${CURRENT_HEIGHT},\"image\":\"${NEW_IMAGE}\"}]) }}}")
+    PATCH=$(echo "$COSMOSFULLNODE_JSON" | jq "{spec: { chain: { versions: ( .spec.chain.versions + [{\"height\":${CURRENT_HEIGHT},\"image\":\"${NEW_IMAGE}\"}]) }}}")
     kubectl patch cosmosfullnodes thornode -p "$PATCH" --type=merge
