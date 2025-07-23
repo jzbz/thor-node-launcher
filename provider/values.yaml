@@ -22,8 +22,8 @@ events:
 
   image:
     name: registry.gitlab.com/thorchain/thornode
-    tag: events-mainnet-3.8.0
-    hash: a02301da77887da77b6a9f6846dcf2a8390603ec1a233d1dc4d3b0b17006bd51
+    tag: events-mainnet-3.9.0
+    hash: 29d8754ef3c18e641479e8e870f36af649d99f4bfb0b10eff304032346c4ffeb
 
   pvc:
     size: 1Gi
