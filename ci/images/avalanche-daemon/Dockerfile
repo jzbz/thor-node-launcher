@@ -11,7 +11,7 @@
 FROM golang:1.23.9-bookworm AS builder
 
 COPY version /version
-ARG COMMIT=092cf182dd92b66a8ab882b657d3ae52b174c913
+ARG COMMIT=e2bcbaffcb771ed08eda454d03d3001e558438f1
 WORKDIR /build
 RUN TAG="v$(sed 's/-.*//' /version)" && \
   git init && \
