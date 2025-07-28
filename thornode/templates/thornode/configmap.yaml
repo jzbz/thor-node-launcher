@@ -189,15 +189,15 @@ data:
 
     # abort if we are already up to date
     if [[ "$LAST_VERSION" == "$PROPOSAL_VERSION" ]]; then
-      echo "current latest version in cosmosfullnode is up to date"
+      echo "current latest version $LAST_VERSION in cosmosfullnode is up to date"
       exit 0
     fi
 
     # patch the thornode version
     IMAGE_WITHOUT_VERSION=$(echo "$LAST_VERSION_IMAGE" | awk 'BEGIN {FS=OFS="-"} {$NF=""}1')
-    NEW_IMAGE=$(echo $(echo $IMAGE_WITHOUT_VERSION$PROPOSAL_VERSION)
+    NEW_IMAGE=$(echo $IMAGE_WITHOUT_VERSION$PROPOSAL_VERSION)
     echo "adding proposal version $PROPOSAL_VERSION: $NEW_IMAGE"
 
     # append the new version to the chain versions, to apply at current height
-    PATCH=$(echo "$COSMOSFULLNODE_JSON" | jq "{spec: { chain: { versions: ( .spec.chain.versions + [{\"height\":${CURRENT_HEIGHT},\"image\":\"${NEW_IMAGE}\"}]) }}}")
+    PATCH=$(echo "$COSMOSFULLNODE_JSON" | jq "{spec: { chain: { versions: (.spec.chain.versions + [{\"height\":${PROPOSAL_HEIGHT},\"image\":\"${NEW_IMAGE}\"}]) }}}")
     kubectl patch cosmosfullnodes thornode -p "$PATCH" --type=merge
