@@ -4,4 +4,4 @@ description: Ethereum Daemon component
 type: application
 version: 0.1.0
 
-appVersion: v1.16.1
+appVersion: v1.16.2
