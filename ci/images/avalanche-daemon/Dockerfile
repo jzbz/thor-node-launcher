@@ -8,10 +8,10 @@
 # README.md
 # go.mod
 # ============= Compilation Stage ================
-FROM golang:1.23.9-bookworm AS builder
+FROM golang:1.24-bookworm AS builder
 
 COPY version /version
-ARG COMMIT=e2bcbaffcb771ed08eda454d03d3001e558438f1
+ARG COMMIT=752e12f8b83159114caf6f15dadd32e27028d9dd
 WORKDIR /build
 RUN TAG="v$(sed 's/-.*//' /version)" && \
   git init && \

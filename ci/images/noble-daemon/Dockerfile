@@ -4,7 +4,7 @@
 
 # Source: https://github.com/cosmos/gaia/blob/main/Dockerfile
 
-FROM golang:1.22-alpine AS build
+FROM golang:1.24-alpine AS build
 
 WORKDIR /app
 COPY version /version
@@ -12,7 +12,7 @@ COPY version /version
 ENV PACKAGES="curl build-base git bash file linux-headers eudev-dev"
 RUN apk add --no-cache $PACKAGES
 
-ARG SRC_COMMIT=1bed9aae699c29add45301b2e6696ebcf2cf3f57
+ARG SRC_COMMIT=5264ac19c069c3b3ba2bfdc6f4065a66f0f18897
 RUN VERSION="$(sed 's/-.*//' /version)" && \
   git init && \
   git remote add origin https://github.com/noble-assets/noble && \
