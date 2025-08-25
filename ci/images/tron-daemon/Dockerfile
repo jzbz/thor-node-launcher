@@ -24,7 +24,7 @@ COPY version /version
 
 WORKDIR /root
 
-RUN VERSION=$(head -n 1 /version) && \
+RUN VERSION=$(sed 's/-.*//' /version) && \
     wget --progress=dot:giga "https://github.com/tronprotocol/java-tron/releases/download/GreatVoyage-v${VERSION}/FullNode.jar"
 
 CMD [ "entrypoint.sh" ]

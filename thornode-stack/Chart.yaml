@@ -80,3 +80,8 @@ dependencies:
     repository: file://../cardano-daemon
     version: 0.1.0
     condition: cardano-daemon.enabled
+
+  - name: tron-daemon
+    repository: file://../tron-daemon
+    version: 0.1.0
+    condition: tron-daemon.enabled

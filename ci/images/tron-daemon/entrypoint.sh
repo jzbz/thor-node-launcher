@@ -24,4 +24,5 @@ case $TRON_NODE_TYPE in
 esac
 
 exec /usr/bin/java -Xmx"$HEAP_SIZE" -XX:+HeapDumpOnOutOfMemoryError \
+  -Dlogback.configurationFile=/scripts/logback.xml \
   -jar FullNode.jar -c $TRON_NODE_TYPE.conf $EXTRA_ARGS

@@ -1,0 +1,78 @@
+# Default values for tron-daemon.
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+net: mainnet
+
+replicaCount: 1
+
+image:
+  name: registry.gitlab.com/thorchain/devops/node-launcher
+  tag: tron-daemon-4.8.0
+  hash: 7b07a24b407ce3603a25e340d747afa0bb08c5d1853df2546677a0fbcee276e8
+
+flags:
+
+imagePullSecrets: []
+nameOverride: "tron-daemon"
+fullnameOverride: ""
+
+hostNetwork: false
+
+service:
+  type: ClusterIP
+  port:
+    mainnet:
+      p2p: 18888
+      fullnode_http_api: 8090
+      solidity_http_api: 8091
+      fullnode_json_rpc: 8545
+      solidity_json_rpc: 8555
+      grpc_rpc: 50051
+    stagenet:
+      p2p: 18888
+      fullnode_http_api: 8090
+      solidity_http_api: 8091
+      fullnode_json_rpc: 8545
+      solidity_json_rpc: 8555
+      grpc_rpc: 50051
+
+ingress:
+  enabled: false
+  annotations: {}
+  hosts: []
+  tls: []
+
+persistence:
+  enabled: true
+  size:
+    mainnet: 250Gi
+    stagenet: 250Gi
+  accessMode: ReadWriteOnce
+  # storageClass: "-"
+
+securityContext: {}
+
+resources:
+  requests:
+    cpu: 4
+    memory: 26Gi
+  limits:
+    # cpu: 2
+    memory: 30Gi
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}
+
+env:
+  - name: TRON_NODE_TYPE
+    value: mainnet
+
+global:
+  images:
+    busybox:
+      tag: latest
+      hash: caa382c432891547782ce7140fb3b7304613d3b0438834dce1cad68896ab110a

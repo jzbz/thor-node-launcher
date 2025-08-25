@@ -1,0 +1,131 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "tron-daemon.fullname" . }}
+  labels:
+    {{- include "tron-daemon.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "tron-daemon.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        network-policy: external-egress-only
+        {{- include "tron-daemon.selectorLabels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      serviceAccountName: default
+    {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+    {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+
+      {{- if .Values.hostNetwork }}
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      {{- end }}
+      initContainers:
+      - name: init
+        image: {{ .Values.image.name }}:{{ .Values.image.tag }}@sha256:{{ .Values.image.hash }}
+        imagePullPolicy: IfNotPresent
+        command:
+          - /scripts/init.sh
+        volumeMounts:
+          - name: scripts
+            mountPath: /scripts
+          - name: data
+            mountPath: /root/output-directory
+        env:
+          {{- toYaml .Values.env | nindent 10 }}
+
+      containers:
+      - name: {{ .Chart.Name }}
+        securityContext:
+          {{- toYaml .Values.securityContext | nindent 12 }}
+        image: {{ .Values.image.name }}:{{ .Values.image.tag }}@sha256:{{ .Values.image.hash }}
+        imagePullPolicy: IfNotPresent
+        command:
+          - /usr/local/bin/entrypoint.sh
+          {{- range $flag := .Values.flags }}
+          - {{ $flag }}
+          {{- end }}
+        volumeMounts:
+          - name: scripts
+            mountPath: /scripts
+          - name: data
+            mountPath: /root/output-directory
+        env:
+          {{- toYaml .Values.env | nindent 10 }}
+        ports:
+          - name: fn-http-api
+            containerPort: {{ include "tron-daemon.fullnode_http_api" . }}
+            protocol: TCP
+          - name: sol-http-api
+            containerPort: {{ include "tron-daemon.solidity_http_api" . }}
+            protocol: TCP
+          - name: p2p
+            containerPort: {{ include "tron-daemon.p2p" . }}
+            protocol: TCP
+          - name: fn-json-rpc
+            containerPort: {{ include "tron-daemon.fullnode_json_rpc" . }}
+            protocol: TCP
+          - name: sol-json-rpc
+            containerPort: {{ include "tron-daemon.solidity_json_rpc" . }}
+            protocol: TCP
+          - name: grpc-rpc
+            containerPort: {{ include "tron-daemon.grpc_rpc" . }}
+            protocol: TCP
+        startupProbe:
+          failureThreshold: 600
+          periodSeconds: 30
+          timeoutSeconds: 10
+          exec:
+            command:
+              - /scripts/probe.sh
+        livenessProbe:
+          timeoutSeconds: 10
+          periodSeconds: 30
+          exec:
+            command:
+              - /scripts/probe.sh
+        readinessProbe:
+          timeoutSeconds: 10
+          httpGet:
+            path: /wallet/getnowblock
+            port: fn-http-api
+        resources:
+          {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+      - name: data
+      {{- if and .Values.persistence.enabled (not .Values.persistence.hostPath) }}
+        persistentVolumeClaim:
+          claimName: {{ if .Values.persistence.existingClaim }}{{ .Values.persistence.existingClaim }}{{- else }}{{ template "tron-daemon.fullname" . }}{{- end }}
+      {{- else if and .Values.persistence.enabled .Values.persistence.hostPath }}
+        hostPath:
+          path: {{ .Values.persistence.hostPath }}
+          type: DirectoryOrCreate
+      {{- else }}
+        emptyDir: {}
+      {{- end }}
+      - name: scripts
+        configMap:
+          name: {{ include "tron-daemon.fullname" . }}-scripts
+          defaultMode: 0777
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+    {{- end }}
+    {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+    {{- end }}

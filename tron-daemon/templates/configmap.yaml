@@ -1,0 +1,128 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "tron-daemon.fullname" . }}-scripts
+data:
+  probe.sh: |
+    #!/bin/bash
+
+    set -euo pipefail
+
+    FILE=/root/.probe_last_height
+
+    CURRENT=$(curl -sfm 20 http://localhost:8090/wallet/getnowblock | jq -r ".block_header.raw_data.number")
+
+    OLD=""
+    if [ -f "$FILE" ]; then
+      OLD="$(cat $FILE)"
+    fi
+
+    echo "$CURRENT" > $FILE
+
+    if [ "$OLD" == "$CURRENT" ] || [ -z "$CURRENT" ]; then
+      exit 1
+    fi
+
+  init.sh: |
+    #!/bin/bash
+
+    set -euo pipefail
+
+    case $TRON_NODE_TYPE in
+    mainnet|testnet-nile)
+      if [ -d /root/output-directory/database ]; then
+        exit 0
+      fi
+      /scripts/sync-${TRON_NODE_TYPE}.sh
+      ;;
+    *)
+      echo TRON_NODE_TYPE none of mainnet, testnet-nile
+      exit 1
+      ;;
+    esac
+
+  sync-mainnet.sh: |
+    #!/bin/bash
+
+    set -euo pipefail
+
+    # see https://developers.tron.network/docs/main-net-database-snapshots
+    base_url=http://34.143.247.77
+
+    output_dir="/root"
+    tgz_name="LiteFullNode_output-directory.tgz"
+    tgz_path="$output_dir/$tgz_name"
+
+    path=$(curl -s "$base_url" | grep -Eo 'backup[0-9]{8}' | sort -u | tail -n 1)
+    url="$base_url/$path/$tgz_name"
+
+    echo "Downloading backup to $tgz_path..."
+    aria2c -x 8 -d "$output_dir" -o "$tgz_name" "$url"
+
+    echo "Extracting backup to $output_dir..."
+    tar -xzf "$tgz_path" -C "$output_dir"
+
+    echo "Cleaning up archive..."
+    rm -f "$tgz_path"
+
+    echo "Done."
+
+
+  sync-testnet-nile.sh: |
+    #!/bin/bash
+
+    set -uo pipefail
+
+    aws_url=https://nile-snapshots.s3-accelerate.amazonaws.com
+
+    echo "Searching for backup..."
+    for i in {0..9}; do
+        filter=backup$(date -d "-$i day" +%Y%m%d)
+        echo "$aws_url?prefix=$filter"
+        curl -s $aws_url?prefix=$filter | grep -Eo "$filter/LiteFullNode_output-directory.tgz"
+        path=$(
+            curl -s $aws_url?prefix=$filter |
+                grep -Eo "$filter/LiteFullNode_output-directory.tgz" |
+                head -n 1
+        )
+
+        echo $path
+
+        if [ -n "$path" ]; then
+            break
+        fi
+    done
+
+    if [ -z "$path" ]; then
+        echo "no backup found"
+        exit 1
+    fi
+
+    url=$aws_url/$path
+
+    echo "Downloading backup ($url)..."
+    aria2c -x 8 $url
+
+    echo "Removing old data files..."
+    rm -rf output-directory/*
+
+    echo "Extracting backup..."
+    tar -xzf LiteFullNode_output-directory.tgz
+
+    rm -f LiteFullNode_output-directory.tgz
+
+  logback.xml: |
+    <configuration>
+
+      <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+          <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+        </encoder>
+      </appender>
+
+      <root level="WARN">
+        <appender-ref ref="STDOUT" />
+      </root>
+
+    </configuration>
+

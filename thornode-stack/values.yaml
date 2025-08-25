@@ -53,3 +53,6 @@ binance-smart-daemon:
 
 xrp-daemon:
   fullnameOverride: xrp-daemon
+
+tron-daemon:
+  fullnameOverride: tron-daemon

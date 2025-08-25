@@ -50,3 +50,6 @@ xrp-daemon:
 
 cardano-daemon:
   enabled: true
+
+tron-daemon:
+  enabled: true

@@ -44,5 +44,8 @@ dependencies:
 - name: cardano-daemon
   repository: file://../cardano-daemon
   version: 0.1.0
-digest: sha256:4b9a1c4caa00d005a0b4d8bdb43f355650960213c9cef9fc491f09e38b5d9169
-generated: "2025-04-30T10:03:40.288740234-06:00"
+- name: tron-daemon
+  repository: file://../tron-daemon
+  version: 0.1.0
+digest: sha256:e16a481c2536b65d808bef9807719b31b83cba82c5f79b318964560cbde3ee43
+generated: "2025-07-28T15:19:42.924329157-06:00"
