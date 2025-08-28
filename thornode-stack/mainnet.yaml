@@ -58,4 +58,4 @@ cardano-daemon:
   enabled: false
 
 tron-daemon:
-  enabled: false
+  enabled: true
