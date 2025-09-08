@@ -8,8 +8,8 @@ net: mainnet
 
 image:
   name: xrpllabsofficial/xrpld
-  tag: "2.5.0"
-  hash: "fab27a934e380a6f0608487cd394b083414defdbc040992a48276e861a7d15bf"
+  tag: "2.6.0"
+  hash: "f98cc3b336e4eb8890efc64b5b8077765ac7ea5e042a5a6b5abff4f7ca786330"
 
 imagePullSecrets: []
 nameOverride: ""
