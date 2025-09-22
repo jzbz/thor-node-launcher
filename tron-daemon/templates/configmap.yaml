@@ -49,7 +49,8 @@ data:
     # see https://developers.tron.network/docs/main-net-database-snapshots
     base_url=http://34.143.247.77
 
-    output_dir="/root"
+    output_dir="/root/output-directory"
+    mkdir -p "$output_dir"
     tgz_name="LiteFullNode_output-directory.tgz"
     tgz_path="$output_dir/$tgz_name"
 
@@ -60,7 +61,7 @@ data:
     aria2c -x 8 -d "$output_dir" -o "$tgz_name" "$url"
 
     echo "Extracting backup to $output_dir..."
-    tar -xzf "$tgz_path" -C "$output_dir"
+    tar --strip-components=1 -xzf "$tgz_path" -C "$output_dir"
 
     echo "Cleaning up archive..."
     rm -f "$tgz_path"
