@@ -165,7 +165,7 @@ bifrost:
     BIFROST_CHAINS_XRP_RPC_HOST: http://xrp-daemon:51234
 
     # tron chain
-    BIFROST_CHAINS_TRON_DISABLED: "true"
+    BIFROST_CHAINS_TRON_DISABLED: "false"
     BIFROST_CHAINS_TRON_API_HOST: http://tron-daemon:8090
     BIFROST_CHAINS_TRON_RPC_HOST: http://tron-daemon:8555/jsonrpc
 
