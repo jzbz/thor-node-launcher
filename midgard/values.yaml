@@ -25,7 +25,7 @@ env:
 
 blockstore:
   remote: https://snapshots.ninerealms.com/snapshots/midgard-blockstore/
-  size: 400Gi
+  size: 750Gi
 
 replicaCount: 1
 
@@ -53,7 +53,7 @@ persistence:
   enabled: true
   size:
     stagenet: 100Gi
-    mainnet: 400Gi
+    mainnet: 750Gi
   accessMode: ReadWriteOnce
   # storageClass: "-"
 
