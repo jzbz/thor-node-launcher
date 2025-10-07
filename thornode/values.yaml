@@ -146,6 +146,8 @@ bifrost:
   # provide custom environment variables to override config defaults:
   # https://gitlab.com/thorchain/thornode/-/blob/develop/config/default.yaml
   env:
+    THOR_SEED_NODES_ENDPOINT: http://thornode:1317/thorchain/nodes
+
     BIFROST_CHAINS_BTC_SCANNER_LEVELDB_COMPACTION_TABLE_SIZE_MULTIPLIER: "1"
 
     # binance smart chain
