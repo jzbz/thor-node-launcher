@@ -12,12 +12,12 @@ COPY version /version
 ENV PACKAGES="curl build-base git bash file linux-headers eudev-dev"
 RUN apk add --no-cache $PACKAGES
 
-ARG SRC_COMMIT=070fe2f683b645d4839ec79adfc1ea4309a1f843
+ARG SRC_COMMIT=f9ba7e236b050126a9be68e9eb3808cc2e6980c9
 RUN VERSION="$(sed 's/-.*//' /version)" && \
-    git init && \
-    git remote add origin https://github.com/cosmos/gaia && \
-    git fetch --depth 1 origin "v${VERSION}" && \
-    git checkout $SRC_COMMIT
+  git init && \
+  git remote add origin https://github.com/cosmos/gaia && \
+  git fetch --depth 1 origin "v${VERSION}" && \
+  git checkout $SRC_COMMIT
 
 # See https://github.com/CosmWasm/wasmvm/releases
 ARG WASMVM_VERSION=v2.2.4
@@ -32,13 +32,13 @@ RUN go mod download
 # the flag -D__BLST_PORTABLE__ is added to support mocknet usage on MacOS
 RUN LEDGER_ENABLED=false LINK_STATICALLY=true BUILD_TAGS=muslc CGO_CFLAGS="-O -D__BLST_PORTABLE__" make build
 RUN echo "Ensuring binary is statically linked ..."  \
-    && file /app/build/gaiad | grep "statically linked"
+  && file /app/build/gaiad | grep "statically linked"
 
 ########################################################################################
 # Deploy
 ########################################################################################
 
-FROM alpine:3.21
+FROM alpine:3.22
 RUN apk add --no-cache curl jq
 COPY --from=build /app/build/gaiad /gaiad
 COPY entrypoint.sh /entrypoint.sh
