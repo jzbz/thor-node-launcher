@@ -16,24 +16,24 @@ spec:
         spec:
           restartPolicy: OnFailure
           containers:
-          - name: mirror
-            image: bitnami/git:2.47.1@sha256:41723d7f550146ec5ef51e0319bea883891377528543a7a8f5360048d902d59b
-            imagePullPolicy: IfNotPresent
-            command: [ "/app/entrypoint.sh", "/app/repos", "/backups" ]
-            volumeMounts:
-            - mountPath: /app
-              name: app
-            - mountPath: /backups
-              name: backups
-            resources:
-              requests:
-                cpu: 500m
-                memory: 256Mi
+            - name: mirror
+              image: bitnami/git:2.47.1@sha256:41723d7f550146ec5ef51e0319bea883891377528543a7a8f5360048d902d59b
+              imagePullPolicy: IfNotPresent
+              command: ["/app/entrypoint.sh", "/app/repos", "/backups"]
+              volumeMounts:
+                - mountPath: /app
+                  name: app
+                - mountPath: /backups
+                  name: backups
+              resources:
+                requests:
+                  cpu: 500m
+                  memory: 256Mi
           volumes:
-          - name: app
-            configMap:
-              name: mirror-app
-              defaultMode: 0555
-          - name: backups
-            persistentVolumeClaim:
-              claimName: mirror-backups
+            - name: app
+              configMap:
+                name: mirror-app
+                defaultMode: 0555
+            - name: backups
+              persistentVolumeClaim:
+                claimName: mirror-backups

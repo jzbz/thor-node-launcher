@@ -7,6 +7,6 @@ roleRef:
   kind: ClusterRole
   name: cosmos-operator-manager-role
 subjects:
-- kind: ServiceAccount
-  name: cosmos-operator-controller-manager
-  namespace: cosmos-operator-system
+  - kind: ServiceAccount
+    name: cosmos-operator-controller-manager
+    namespace: cosmos-operator-system

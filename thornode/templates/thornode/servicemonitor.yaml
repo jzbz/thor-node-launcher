@@ -13,8 +13,8 @@ spec:
       {{- include "thornode.selectorLabels" . | nindent 6 }}
   namespaceSelector:
     matchNames:
-    - {{ .Release.Namespace }}
+      - {{ .Release.Namespace }}
   endpoints:
-  - port: prometheus
-    interval: 15s
+    - port: prometheus
+      interval: 15s
 {{- end }}

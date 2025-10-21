@@ -70,7 +70,7 @@ data:
     #!/bin/bash
     set -euo pipefail
 
-    {{ if .Values.mesh }}{{ if .Values.mesh.readyEndpoint }}
+    {{- if .Values.mesh }}{{ if .Values.mesh.readyEndpoint }}
     # wait for mesh to be ready
     while ! wget -qO- "{{ .Values.mesh.readyEndpoint }}";
       do sleep 1;
@@ -171,7 +171,7 @@ spec:
               image: {{ .Values.minio.image.name }}:{{ .Values.minio.image.tag }}@sha256:{{ .Values.minio.image.hash }}
               imagePullPolicy: IfNotPresent
               command:
-              - /config/sync.sh
+                - /config/sync.sh
               volumeMounts:
                 - name: blockstore
                   mountPath: /blockstore

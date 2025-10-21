@@ -41,7 +41,7 @@ spec:
           imagePullPolicy: IfNotPresent
           env:
             - name: PUBLIC_IP
-              value: {{ .Values.publicIp }}
+              value: {{ .Values.publicIp | quote }}
             - name: GLOBAL_CONFIG_URL
               value: {{ .Values.globalConfigUrl }}
             - name: DUMP_URL

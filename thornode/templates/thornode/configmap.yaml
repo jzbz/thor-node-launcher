@@ -70,14 +70,14 @@ data:
     fi
 
     case "$2" in
-        [yY][eE][sS]|[yY]) 
+        [yY][eE][sS]|[yY])
             action="approve-upgrade"
             ;;
         [nN][oO]|[nN])
             action="reject-upgrade"
             ;;
         *)
-           echo "Invalid vote: $2, must be 'yes' or 'no'" 
+           echo "Invalid vote: $2, must be 'yes' or 'no'"
             ;;
     esac
 

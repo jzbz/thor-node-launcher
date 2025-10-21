@@ -3,77 +3,77 @@ kind: ClusterRole
 metadata:
   name: cosmos-operator-manager-role
 rules:
-- apiGroups:
-  - ""
-  resources:
-  - configmaps
-  - persistentvolumeclaims
-  - pods
-  - services
-  verbs:
-  - create
-  - delete
-  - get
-  - list
-  - patch
-  - update
-  - watch
-- apiGroups:
-  - ""
-  resources:
-  - events
-  verbs:
-  - create
-  - patch
-  - update
-- apiGroups:
-  - batch
-  resources:
-  - jobs
-  verbs:
-  - create
-  - get
-  - list
-  - watch
-- apiGroups:
-  - cosmos.strange.love
-  resources:
-  - cosmosfullnodes
-  - scheduledvolumesnapshots
-  - statefuljobs
-  verbs:
-  - create
-  - delete
-  - get
-  - list
-  - patch
-  - update
-  - watch
-- apiGroups:
-  - cosmos.strange.love
-  resources:
-  - cosmosfullnodes/finalizers
-  - scheduledvolumesnapshots/finalizers
-  - statefuljobs/finalizers
-  verbs:
-  - update
-- apiGroups:
-  - cosmos.strange.love
-  resources:
-  - cosmosfullnodes/status
-  - scheduledvolumesnapshots/status
-  - statefuljobs/status
-  verbs:
-  - get
-  - patch
-  - update
-- apiGroups:
-  - snapshot.storage.k8s.io
-  resources:
-  - volumesnapshots
-  verbs:
-  - create
-  - delete
-  - get
-  - list
-  - watch
+  - apiGroups:
+      - ""
+    resources:
+      - configmaps
+      - persistentvolumeclaims
+      - pods
+      - services
+    verbs:
+      - create
+      - delete
+      - get
+      - list
+      - patch
+      - update
+      - watch
+  - apiGroups:
+      - ""
+    resources:
+      - events
+    verbs:
+      - create
+      - patch
+      - update
+  - apiGroups:
+      - batch
+    resources:
+      - jobs
+    verbs:
+      - create
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - cosmos.strange.love
+    resources:
+      - cosmosfullnodes
+      - scheduledvolumesnapshots
+      - statefuljobs
+    verbs:
+      - create
+      - delete
+      - get
+      - list
+      - patch
+      - update
+      - watch
+  - apiGroups:
+      - cosmos.strange.love
+    resources:
+      - cosmosfullnodes/finalizers
+      - scheduledvolumesnapshots/finalizers
+      - statefuljobs/finalizers
+    verbs:
+      - update
+  - apiGroups:
+      - cosmos.strange.love
+    resources:
+      - cosmosfullnodes/status
+      - scheduledvolumesnapshots/status
+      - statefuljobs/status
+    verbs:
+      - get
+      - patch
+      - update
+  - apiGroups:
+      - snapshot.storage.k8s.io
+    resources:
+      - volumesnapshots
+    verbs:
+      - create
+      - delete
+      - get
+      - list
+      - watch

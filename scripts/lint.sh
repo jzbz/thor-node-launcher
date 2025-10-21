@@ -39,6 +39,16 @@ for NET in mainnet stagenet chainnet; do
 done
 
 ./scripts/trunk check --no-fix --upstream origin/master
+./scripts/trunk daemon shutdown 2>/dev/null || true
+
+# Lint rendered Helm templates as plain YAML.
+RENDER_DIR=$(mktemp -d)
+trap 'rm -rf "$RENDER_DIR"' EXIT
+helm template thornode-stack --output-dir "$RENDER_DIR" ./thornode-stack
+for CHART in cosmos-operator mirroring provider; do
+  helm template "$CHART" --output-dir "$RENDER_DIR" "./$CHART"
+done
+yamllint -c .trunk/configs/.yamllint "$RENDER_DIR"
 
 # Lint the Helm charts.
 find . -type f -name 'Chart.yaml' -printf '%h\n' |

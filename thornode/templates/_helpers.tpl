@@ -83,8 +83,8 @@ Version check ENV for cosmos operator
 */}}
 {{- define "thornode.versionCheckEnv" -}}
 env:
-- name: DATA_DIR
-  value: /home/operator/cosmos/.thornode/data
+  - name: DATA_DIR
+    value: /home/operator/cosmos/.thornode/data
 {{- end -}}
 
 {{/*

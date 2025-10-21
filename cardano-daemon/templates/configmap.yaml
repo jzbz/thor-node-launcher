@@ -30,6 +30,6 @@ data:
 
     # download snapshot if it does not exist
     if [ ! -f "/data/db/lock" ]; then
-      apk add zstd jq 
+      apk add zstd jq
       wget -c -O - "https://downloads.csnapshots.io/mainnet/$(wget -qO- https://downloads.csnapshots.io/mainnet/mainnet-db-snapshot.json | jq -r .[].file_name)" | zstd -d -c | tar -x -C /data
     fi

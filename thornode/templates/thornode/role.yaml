@@ -4,18 +4,18 @@ kind: Role
 metadata:
   name: {{ include "thornode.fullname" . }}
   labels:
-{{ include "thornode.labels" . | nindent 4 }}
+    {{- include "thornode.labels" . | nindent 4 }}
 rules:
-- apiGroups: [""]
-  resources: ["services", "configmaps"]
-  verbs: ["get", "watch", "list", "create", "update", "patch"]
-- apiGroups: [""]
-  resources: ["namespaces", "pods"]
-  verbs: ["get", "list"]
-- apiGroups: ["cosmos.strange.love"]
-  resources: ["cosmosfullnodes"]
-  verbs: ["get"]
-- apiGroups: ["cosmos.strange.love"]
-  resources: ["cosmosfullnodes/status"]
-  verbs: ["patch"]
+  - apiGroups: [""]
+    resources: ["services", "configmaps"]
+    verbs: ["get", "watch", "list", "create", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["namespaces", "pods"]
+    verbs: ["get", "list"]
+  - apiGroups: ["cosmos.strange.love"]
+    resources: ["cosmosfullnodes"]
+    verbs: ["get"]
+  - apiGroups: ["cosmos.strange.love"]
+    resources: ["cosmosfullnodes/status"]
+    verbs: ["patch"]
 {{- end -}}

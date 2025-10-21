@@ -31,97 +31,96 @@ spec:
       dnsPolicy: ClusterFirstWithHostNet
       {{- end }}
       initContainers:
-      - name: init
-        image: {{ .Values.image.name }}:{{ .Values.image.tag }}@sha256:{{ .Values.image.hash }}
-        imagePullPolicy: IfNotPresent
-        command:
-          - /scripts/init.sh
-        volumeMounts:
-          - name: scripts
-            mountPath: /scripts
-          - name: data
-            mountPath: /root/output-directory
-        env:
-          {{- toYaml .Values.env | nindent 10 }}
-
+        - name: init
+          image: {{ .Values.image.name }}:{{ .Values.image.tag }}@sha256:{{ .Values.image.hash }}
+          imagePullPolicy: IfNotPresent
+          command:
+            - /scripts/init.sh
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+            - name: data
+              mountPath: /root/output-directory
+          env:
+            {{- toYaml .Values.env | nindent 12 }}
       containers:
-      - name: {{ .Chart.Name }}
-        securityContext:
-          {{- toYaml .Values.securityContext | nindent 12 }}
-        image: {{ .Values.image.name }}:{{ .Values.image.tag }}@sha256:{{ .Values.image.hash }}
-        imagePullPolicy: IfNotPresent
-        command:
-          - /usr/local/bin/entrypoint.sh
-        volumeMounts:
-          - name: scripts
-            mountPath: /scripts
-          - name: config
-            mountPath: /root/mainnet.conf
-            subPath: mainnet.conf
-          - name: data
-            mountPath: /root/output-directory
-        env:
-          {{- toYaml .Values.env | nindent 10 }}
-        ports:
-          - name: fn-http-api
-            containerPort: {{ .Values.service.port.fullnode_http_api }}
-            protocol: TCP
-          - name: sol-http-api
-            containerPort: {{ .Values.service.port.solidity_http_api }}
-            protocol: TCP
-          - name: p2p
-            containerPort: {{ .Values.service.port.p2p }}
-            protocol: TCP
-          - name: fn-json-rpc
-            containerPort: {{ .Values.service.port.fullnode_json_rpc }}
-            protocol: TCP
-          - name: sol-json-rpc
-            containerPort: {{ .Values.service.port.solidity_json_rpc }}
-            protocol: TCP
-          - name: grpc-rpc
-            containerPort: {{ .Values.service.port.grpc_rpc }}
-            protocol: TCP
-        startupProbe:
-          failureThreshold: 600
-          periodSeconds: 30
-          timeoutSeconds: 10
-          exec:
-            command:
-              - /scripts/probe.sh
-        livenessProbe:
-          timeoutSeconds: 10
-          periodSeconds: 60
-          failureThreshold: 30
-          exec:
-            command:
-              - /scripts/probe.sh
-        readinessProbe:
-          timeoutSeconds: 10
-          httpGet:
-            path: /wallet/getnowblock
-            port: fn-http-api
-        resources:
-          {{- toYaml .Values.resources | nindent 12 }}
+        - name: {{ .Chart.Name }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          image: {{ .Values.image.name }}:{{ .Values.image.tag }}@sha256:{{ .Values.image.hash }}
+          imagePullPolicy: IfNotPresent
+          command:
+            - /usr/local/bin/entrypoint.sh
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+            - name: config
+              mountPath: /root/mainnet.conf
+              subPath: mainnet.conf
+            - name: data
+              mountPath: /root/output-directory
+          env:
+            {{- toYaml .Values.env | nindent 12 }}
+          ports:
+            - name: fn-http-api
+              containerPort: {{ .Values.service.port.fullnode_http_api }}
+              protocol: TCP
+            - name: sol-http-api
+              containerPort: {{ .Values.service.port.solidity_http_api }}
+              protocol: TCP
+            - name: p2p
+              containerPort: {{ .Values.service.port.p2p }}
+              protocol: TCP
+            - name: fn-json-rpc
+              containerPort: {{ .Values.service.port.fullnode_json_rpc }}
+              protocol: TCP
+            - name: sol-json-rpc
+              containerPort: {{ .Values.service.port.solidity_json_rpc }}
+              protocol: TCP
+            - name: grpc-rpc
+              containerPort: {{ .Values.service.port.grpc_rpc }}
+              protocol: TCP
+          startupProbe:
+            failureThreshold: 600
+            periodSeconds: 30
+            timeoutSeconds: 10
+            exec:
+              command:
+                - /scripts/probe.sh
+          livenessProbe:
+            timeoutSeconds: 10
+            periodSeconds: 60
+            failureThreshold: 30
+            exec:
+              command:
+                - /scripts/probe.sh
+          readinessProbe:
+            timeoutSeconds: 10
+            httpGet:
+              path: /wallet/getnowblock
+              port: fn-http-api
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
       volumes:
-      - name: data
+        - name: data
       {{- if and .Values.persistence.enabled (not .Values.persistence.hostPath) }}
-        persistentVolumeClaim:
-          claimName: {{ if .Values.persistence.existingClaim }}{{ .Values.persistence.existingClaim }}{{- else }}{{ template "tron-daemon.fullname" . }}{{- end }}
+          persistentVolumeClaim:
+            claimName: {{ if .Values.persistence.existingClaim }}{{ .Values.persistence.existingClaim }}{{- else }}{{ template "tron-daemon.fullname" . }}{{- end }}
       {{- else if and .Values.persistence.enabled .Values.persistence.hostPath }}
-        hostPath:
-          path: {{ .Values.persistence.hostPath }}
-          type: DirectoryOrCreate
+          hostPath:
+            path: {{ .Values.persistence.hostPath }}
+            type: DirectoryOrCreate
       {{- else }}
-        emptyDir: {}
+          emptyDir: {}
       {{- end }}
-      - name: scripts
-        configMap:
-          name: {{ include "tron-daemon.fullname" . }}-scripts
-          defaultMode: 0777
-      - name: config
-        configMap:
-          name: {{ include "tron-daemon.fullname" . }}-config
-          defaultMode: 0777
+        - name: scripts
+          configMap:
+            name: {{ include "tron-daemon.fullname" . }}-scripts
+            defaultMode: 0777
+        - name: config
+          configMap:
+            name: {{ include "tron-daemon.fullname" . }}-config
+            defaultMode: 0777
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

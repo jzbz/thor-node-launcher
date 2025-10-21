@@ -16,24 +16,24 @@ metadata:
   name: alerts
 data:
   common.py: |
-{{ .Files.Get "scripts/common.py" | indent 4 }}
+{{ .Files.Get "scripts/common.py" | indent 4 | regexReplaceAll "(?m)^\\s+$" "" }}
   chain_updates.py: |
-{{ .Files.Get "scripts/chain_updates.py" | indent 4 }}
+{{ .Files.Get "scripts/chain_updates.py" | indent 4 | regexReplaceAll "(?m)^\\s+$" "" }}
   security_updates.py: |
-{{ .Files.Get "scripts/security_updates.py" | indent 4 }}
+{{ .Files.Get "scripts/security_updates.py" | indent 4 | regexReplaceAll "(?m)^\\s+$" "" }}
   stuck_outbounds.py: |
-{{ .Files.Get "scripts/stuck_outbounds.py" | indent 4 }}
+{{ .Files.Get "scripts/stuck_outbounds.py" | indent 4 | regexReplaceAll "(?m)^\\s+$" "" }}
   invariants.py: |
-{{ .Files.Get "scripts/invariants.py" | indent 4 }}
+{{ .Files.Get "scripts/invariants.py" | indent 4 | regexReplaceAll "(?m)^\\s+$" "" }}
   entrypoint.sh: |
     #!/bin/sh
     set -e
     export PYTHONPATH=/scripts
 
-    {{ if .Values.mesh }}{{ if .Values.mesh.readyEndpoint -}}
+    {{- if .Values.mesh }}{{ if .Values.mesh.readyEndpoint }}
     # wait for mesh to be ready
     while ! wget -qO- "{{ .Values.mesh.readyEndpoint }}"; do sleep 1; done
-    {{ end }}{{ end -}}
+    {{- end }}{{- end }}
 
     failed=0
     for script in chain_updates.py security_updates.py stuck_outbounds.py invariants.py; do
@@ -41,10 +41,10 @@ data:
       python /scripts/"$script" || failed=1
     done
 
-    {{ if .Values.mesh }}{{ if .Values.mesh.quitEndpoint -}}
+    {{- if .Values.mesh }}{{ if .Values.mesh.quitEndpoint }}
     # quit mesh sidecar
     wget -qO- --post-data= "{{ .Values.mesh.quitEndpoint }}" || true
-    {{ end }}{{ end -}}
+    {{- end }}{{- end }}
 
     exit $failed
 ---

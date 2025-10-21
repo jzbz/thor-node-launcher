@@ -30,66 +30,66 @@ spec:
       dnsPolicy: ClusterFirstWithHostNet
       {{- end }}
       containers:
-      - name: {{ .Chart.Name }}
-        securityContext:
-          {{- toYaml .Values.securityContext | nindent 12 }}
-        image: {{ .Values.image.name }}:{{ .Values.image.tag }}@sha256:{{ .Values.image.hash }}
-        imagePullPolicy: IfNotPresent
-        command:
-          - rippled
-          - --net
-          - --conf=/scripts/rippled.cfg
-        volumeMounts:
-          - name: data
-            mountPath: /var/lib/rippled
-          - name: scripts
-            mountPath: /scripts
-        ports:
-          - name: rpc
-            containerPort: {{ .Values.service.port.rpc }}
-            protocol: TCP
-          - name: p2p
-            containerPort: {{ .Values.service.port.p2p }}
-            protocol: TCP
-        startupProbe:
-          failureThreshold: 120  # 1 hour, time to get state and initial ledgers
-          periodSeconds: 30
-          timeoutSeconds: 10
-          exec:
-            command:
-              - /scripts/probe.sh
-        livenessProbe:
-          timeoutSeconds: 10
-          periodSeconds: 30
-          exec:
-            command:
-              - /scripts/probe.sh
-        readinessProbe:
-          httpGet:
-            path: /health
-            port: p2p
-            scheme: HTTPS
-            httpHeaders:
-            - name: "Insecure-Skip-TLS-Verify"
-              value: "1"
-        resources:
-          {{- toYaml .Values.resources | nindent 12 }}
+        - name: {{ .Chart.Name }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          image: {{ .Values.image.name }}:{{ .Values.image.tag }}@sha256:{{ .Values.image.hash }}
+          imagePullPolicy: IfNotPresent
+          command:
+            - rippled
+            - --net
+            - --conf=/scripts/rippled.cfg
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/rippled
+            - name: scripts
+              mountPath: /scripts
+          ports:
+            - name: rpc
+              containerPort: {{ .Values.service.port.rpc }}
+              protocol: TCP
+            - name: p2p
+              containerPort: {{ .Values.service.port.p2p }}
+              protocol: TCP
+          startupProbe:
+            failureThreshold: 120  # 1 hour, time to get state and initial ledgers
+            periodSeconds: 30
+            timeoutSeconds: 10
+            exec:
+              command:
+                - /scripts/probe.sh
+          livenessProbe:
+            timeoutSeconds: 10
+            periodSeconds: 30
+            exec:
+              command:
+                - /scripts/probe.sh
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: p2p
+              scheme: HTTPS
+              httpHeaders:
+                - name: "Insecure-Skip-TLS-Verify"
+                  value: "1"
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
       volumes:
-      - name: data
+        - name: data
       {{- if and .Values.persistence.enabled (not .Values.persistence.hostPath) }}
-        persistentVolumeClaim:
-          claimName: {{ if .Values.persistence.existingClaim }}{{ .Values.persistence.existingClaim }}{{- else }}{{ template "xrp-daemon.fullname" . }}{{- end }}
+          persistentVolumeClaim:
+            claimName: {{ if .Values.persistence.existingClaim }}{{ .Values.persistence.existingClaim }}{{- else }}{{ template "xrp-daemon.fullname" . }}{{- end }}
       {{- else if and .Values.persistence.enabled .Values.persistence.hostPath }}
-        hostPath:
-          path: {{ .Values.persistence.hostPath }}
-          type: DirectoryOrCreate
+          hostPath:
+            path: {{ .Values.persistence.hostPath }}
+            type: DirectoryOrCreate
       {{- else }}
-        emptyDir: {}
+          emptyDir: {}
       {{- end }}
-      - name: scripts
-        configMap:
-          name: {{ include "xrp-daemon.fullname" . }}-scripts
-          defaultMode: 0777
+        - name: scripts
+          configMap:
+            name: {{ include "xrp-daemon.fullname" . }}-scripts
+            defaultMode: 0777
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

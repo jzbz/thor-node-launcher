@@ -7,5 +7,5 @@ roleRef:
   kind: Role
   name: cosmos-operator-leader-election-role
 subjects:
-- kind: ServiceAccount
-  name: cosmos-operator-controller-manager
+  - kind: ServiceAccount
+    name: cosmos-operator-controller-manager

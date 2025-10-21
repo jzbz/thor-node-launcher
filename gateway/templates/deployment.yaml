@@ -24,23 +24,23 @@ spec:
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       initContainers:
-      - name: init-external-ip
-        image: alpine/k8s:{{ .Values.global.images.alpineK8s.tag }}@sha256:{{ .Values.global.images.alpineK8s.hash }}
-        imagePullPolicy: IfNotPresent
-        command: ['/scripts/external-ip.sh', 'false', '{{ include "gateway.fullname" . }}', '{{ include "gateway.fullname" . }}-external-ip']
-        volumeMounts:
-        - name: config
-          mountPath: /scripts
+        - name: init-external-ip
+          image: alpine/k8s:{{ .Values.global.images.alpineK8s.tag }}@sha256:{{ .Values.global.images.alpineK8s.hash }}
+          imagePullPolicy: IfNotPresent
+          command: ['/scripts/external-ip.sh', 'false', '{{ include "gateway.fullname" . }}', '{{ include "gateway.fullname" . }}-external-ip']
+          volumeMounts:
+            - name: config
+              mountPath: /scripts
       containers:
         - name: {{ .Chart.Name }}
           securityContext:
             {{- toYaml .Values.securityContext | nindent 12 }}
           image: {{ .Values.image.name }}:{{ .Values.image.tag }}@sha256:{{ .Values.image.hash }}
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          imagePullPolicy: {{ .Values.image.pullPolicy | default "IfNotPresent" }}
           volumeMounts:
-          - mountPath: /etc/nginx/nginx.conf
-            subPath: nginx.conf
-            name: config
+            - mountPath: /etc/nginx/nginx.conf
+              subPath: nginx.conf
+              name: config
           ports:
             - name: bifrost-api
               containerPort: {{ .Values.service.port.bifrost.api }}
@@ -79,10 +79,10 @@ spec:
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
       volumes:
-      - name: config
-        configMap:
-          name: {{ include "gateway.fullname" . }}
-          defaultMode: 0777
+        - name: config
+          configMap:
+            name: {{ include "gateway.fullname" . }}
+            defaultMode: 0777
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

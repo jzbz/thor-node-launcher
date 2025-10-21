@@ -11,15 +11,15 @@ spec:
       port: {{ .Values.service.port.p2p }}
       targetPort: p2p
       protocol: TCP
-      {{ if eq .Values.service.type "NodePort" }}
+      {{- if eq .Values.service.type "NodePort" }}
       nodePort: {{.Values.service.port.p2p}}
-      {{ end }}
+      {{- end }}
     - name: rpc
       port: {{ .Values.service.port.rpc }}
       targetPort: rpc
       protocol: TCP
-      {{ if eq .Values.service.type "NodePort" }}
+      {{- if eq .Values.service.type "NodePort" }}
       nodePort: {{.Values.service.port.rpc}}
-      {{ end }}
+      {{- end }}
   selector:
     {{- include "dogecoin-daemon.selectorLabels" . | nindent 4 }}

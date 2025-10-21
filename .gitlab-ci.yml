@@ -39,7 +39,8 @@ lint:
       - ./trunk-out/
   before_script:
     - apt-get update
-    - apt-get -y install curl git
+    - apt-get -y install curl git python3-pip
+    - pip3 install --break-system-packages yamllint
     - ./scripts/install-helm.sh
   script:
     - ./scripts/lint.sh

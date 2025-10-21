@@ -7,9 +7,9 @@ metadata:
 spec:
   replicas: {{ .Values.replicaCount }}
   serviceAccountName: {{ include "thornode.serviceAccountName" . }}
-  # This is for both FullNode and Validator since a remote signer (e.g. horcrux) 
+  # This is for both FullNode and Validator since a remote signer (e.g. horcrux)
   # is not yet supported for THORChain validators deployed with node-launcher.
-  type: FullNode 
+  type: FullNode
   service:
     p2pTemplate:
       type: ClusterIP
@@ -19,7 +19,7 @@ spec:
       p2pListenAddress: tcp://0.0.0.0:{{ include "thornode.p2p" . }}
     chainID: {{ include "thornode.chainID" . }}
     binary: thornode
-    network: {{ include "thornode.net" . }} 
+    network: {{ include "thornode.net" . }}
     versions:
       {{- toYaml .Values.versions | nindent 6 }}
   podTemplate:
@@ -38,61 +38,61 @@ spec:
     {{- end }}
 
     initContainers:
-    - name: ip-init # Avoids cosmos-operator busybox default
-      image: alpine/k8s:{{ .Values.global.images.alpineK8s.tag }}@sha256:{{ .Values.global.images.alpineK8s.hash }}
-      imagePullPolicy: IfNotPresent
-      {{- if .Values.global.gateway.enabled }}
-      command: ['/scripts/external-ip.sh', 'false', '{{ .Values.global.gateway.name }}', '{{ include "thornode.fullname" . }}-external-ip']
-      {{- else }}
-      command: ['/scripts/external-ip.sh', 'false', '{{ include "thornode.fullname" . }}', '{{ include "thornode.fullname" . }}-external-ip']
+      - name: ip-init  # Avoids cosmos-operator busybox default
+        image: alpine/k8s:{{ .Values.global.images.alpineK8s.tag }}@sha256:{{ .Values.global.images.alpineK8s.hash }}
+        imagePullPolicy: IfNotPresent
+        {{- if .Values.global.gateway.enabled }}
+        command: ['/scripts/external-ip.sh', 'false', '{{ .Values.global.gateway.name }}', '{{ include "thornode.fullname" . }}-external-ip']
+        {{- else }}
+        command: ['/scripts/external-ip.sh', 'false', '{{ include "thornode.fullname" . }}', '{{ include "thornode.fullname" . }}-external-ip']
+        {{- end }}
+        volumeMounts:
+          - name: scripts
+            mountPath: /scripts
+        {{- include "thornode.rootSecurityContext" . | nindent 8 }}
+
+      - name: data-init
+        {{- include "thornode.canonicalBusybox" . | nindent 8 }}
+        command: ['sh', '-c', 'mkdir -p /home/operator/cosmos/.thornode/data || true']
+        volumeMounts:
+          - name: vol-chain-home
+            mountPath: /home/operator/cosmos
+
+      # Disable cosmos-operator config-overlay feature for now.
+      - name: genesis-init
+        {{- include "thornode.noopBusybox" . | nindent 8 }}
+      - name: chain-init
+        {{- include "thornode.noopBusybox" . | nindent 8 }}
+      - name: config-merge
+        {{- include "thornode.noopBusybox" . | nindent 8 }}
+
+      - name: version-check
+        {{- include "thornode.rootSecurityContext" . | nindent 8 }}
+        {{- include "thornode.versionCheckEnv" . | nindent 8 }}
+        command:
+          - /manager
+          - versioncheck
+        {{- if eq .Values.type "genesis" }}
+          - --continue
+        {{- end }}
+
+      {{- if default .Values.peer .Values.global.peer }}
+      - name: init-peer
+        {{- include "thornode.canonicalBusybox" . | nindent 8 }}
+        command: ['sh', '-c', 'until nc -zv {{ default .Values.peer .Values.global.peer }}:{{ include "thornode.rpc" . }}; do echo waiting for peer thornode; sleep 2; done']
       {{- end }}
-      volumeMounts:
-      - name: scripts
-        mountPath: /scripts
-      {{- include "thornode.rootSecurityContext" . | nindent 6 }}
 
-    - name: data-init
-      {{- include "thornode.canonicalBusybox" . | nindent 6 }}
-      command: ['sh', '-c', 'mkdir -p /home/operator/cosmos/.thornode/data || true']
-      volumeMounts:
-      - name: vol-chain-home
-        mountPath: /home/operator/cosmos
-
-    # Disable cosmos-operator config-overlay feature for now.
-    - name: genesis-init
-      {{- include "thornode.noopBusybox" . | nindent 6 }}
-    - name: chain-init
-      {{- include "thornode.noopBusybox" . | nindent 6 }}
-    - name: config-merge
-      {{- include "thornode.noopBusybox" . | nindent 6 }}
-
-    - name: version-check
-      {{- include "thornode.rootSecurityContext" . | nindent 6 }}
-      {{- include "thornode.versionCheckEnv" . | nindent 6 }}
-      command:
-        - /manager
-        - versioncheck
-      {{- if eq .Values.type "genesis" }}
-        - --continue
+      {{- if .Values.peerApi }}
+      - name: init-peer-api
+        {{- include "thornode.canonicalBusybox" . | nindent 8 }}
+        command: ['sh', '-c', "until nc -zv {{ .Values.peerApi }}:1317; do echo waiting for peer thornode; sleep 2; done"]
       {{- end }}
-
-    {{- if default .Values.peer .Values.global.peer }}
-    - name: init-peer
-      {{- include "thornode.canonicalBusybox" . | nindent 6 }}
-      command: ['sh', '-c', 'until nc -zv {{ default .Values.peer .Values.global.peer }}:{{ include "thornode.rpc" . }}; do echo waiting for peer thornode; sleep 2; done']
-    {{- end }}
-
-    {{- if .Values.peerApi }}
-    - name: init-peer-api
-      {{- include "thornode.canonicalBusybox" . | nindent 6 }}
-      command: ['sh', '-c', "until nc -zv {{ .Values.peerApi }}:1317; do echo waiting for peer thornode; sleep 2; done"]
-    {{- end }}
     containers:
       - name: node
         {{- include "thornode.rootSecurityContext" . | nindent 8 }}
         imagePullPolicy: IfNotPresent
         command:
-          -  /scripts/{{ .Values.type }}.sh
+          - /scripts/{{ .Values.type }}.sh
         volumeMounts:
           - name: vol-chain-home
             mountPath: /home/operator/cosmos
@@ -113,9 +113,9 @@ spec:
             value: "true"
             {{- end }}
           - name: PEER
-            value: {{ default .Values.peer .Values.global.peer }}
+            value: {{ default "" (default .Values.peer .Values.global.peer) | quote }}
           - name: PEER_API
-            value: {{ .Values.peerApi }}
+            value: {{ default "" .Values.peerApi | quote }}
           - name: DEBUG
             value: "{{ .Values.debug }}"
           - name: NET
@@ -146,7 +146,7 @@ spec:
           - name: SIGNER_SEED_PHRASE
             valueFrom:
               secretKeyRef:
-                name: {{ default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret }}
+                name: {{ default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret | quote }}
                 key: mnemonic
           {{- range $key, $value := .Values.env }}
           - name: {{ $key }}
@@ -187,25 +187,25 @@ spec:
         {{- include "thornode.rootSecurityContext" . | nindent 8 }}
         {{- include "thornode.versionCheckEnv" . | nindent 8 }}
     volumes:
-    - name: vol-chain-home
+      - name: vol-chain-home
     {{- if and .Values.persistence.enabled (not .Values.persistence.hostPath) }}
-      persistentVolumeClaim:
-        claimName: {{ if .Values.persistence.existingClaim }}{{ .Values.persistence.existingClaim }}{{- else }}{{ template "thornode.fullname" . }}{{- end }}
+        persistentVolumeClaim:
+          claimName: {{ if .Values.persistence.existingClaim }}{{ .Values.persistence.existingClaim }}{{- else }}{{ template "thornode.fullname" . }}{{- end }}
     {{- else if and .Values.persistence.enabled .Values.persistence.hostPath }}
-      hostPath:
-        path: {{ .Values.persistence.hostPath }}
-        type: DirectoryOrCreate
+        hostPath:
+          path: {{ .Values.persistence.hostPath }}
+          type: DirectoryOrCreate
     {{- else }}
-      emptyDir: {}
+        emptyDir: {}
     {{- end }}
-    - name: scripts
-      configMap:
-        name: {{ include "thornode.fullname" . }}-scripts
-        defaultMode: 0777
-    - name: configs
-      configMap:
-        name: {{ include "thornode.fullname" . }}-configs
-        defaultMode: 0666
+      - name: scripts
+        configMap:
+          name: {{ include "thornode.fullname" . }}-scripts
+          defaultMode: 0777
+      - name: configs
+        configMap:
+          name: {{ include "thornode.fullname" . }}-configs
+          defaultMode: 0666
     {{- with .Values.nodeSelector }}
     nodeSelector:
       {{- toYaml . | nindent 6 }}
@@ -238,33 +238,33 @@ spec:
       {{- end }}
 
       initContainers:
-      - name: init-external-ip
-        image: alpine/k8s:{{ .Values.global.images.alpineK8s.tag }}@sha256:{{ .Values.global.images.alpineK8s.hash }}
-        imagePullPolicy: IfNotPresent
-        {{- if .Values.global.gateway.enabled }}
-        command: ['/scripts/external-ip.sh', 'false', '{{ .Values.global.gateway.name }}', '{{ include "bifrost.fullname" . }}-external-ip']
-        {{- else }}
-        command: ['/scripts/external-ip.sh', 'false', '{{ include "bifrost.fullname" . }}', '{{ include "bifrost.fullname" . }}-external-ip']
-        {{- end }}
-        volumeMounts:
-        - name: scripts
-          mountPath: /scripts
-      - name: init-keepalive
-        image: busybox:{{ .Values.global.images.busybox.tag }}@sha256:{{ .Values.global.images.busybox.hash }}
-        imagePullPolicy: IfNotPresent
-        command:
-        - /bin/sh
-        - -c
-        - |
-          sysctl -w net.ipv4.tcp_keepalive_time=120
-          sysctl -w net.ipv4.tcp_keepalive_intvl=60
-          sysctl -w net.ipv4.tcp_keepalive_probes=3
-        securityContext:
-          privileged: true
-      - name: init-thorchain
-        image: busybox:{{ .Values.global.images.busybox.tag }}@sha256:{{ .Values.global.images.busybox.hash }}
-        imagePullPolicy: IfNotPresent
-        command: ['sh', '-c', 'until nc -zv {{ .Values.bifrost.thorApi }}; do echo waiting for thornode; sleep 2; done']
+        - name: init-external-ip
+          image: alpine/k8s:{{ .Values.global.images.alpineK8s.tag }}@sha256:{{ .Values.global.images.alpineK8s.hash }}
+          imagePullPolicy: IfNotPresent
+          {{- if .Values.global.gateway.enabled }}
+          command: ['/scripts/external-ip.sh', 'false', '{{ .Values.global.gateway.name }}', '{{ include "bifrost.fullname" . }}-external-ip']
+          {{- else }}
+          command: ['/scripts/external-ip.sh', 'false', '{{ include "bifrost.fullname" . }}', '{{ include "bifrost.fullname" . }}-external-ip']
+          {{- end }}
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+        - name: init-keepalive
+          image: busybox:{{ .Values.global.images.busybox.tag }}@sha256:{{ .Values.global.images.busybox.hash }}
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -c
+            - |
+              sysctl -w net.ipv4.tcp_keepalive_time=120
+              sysctl -w net.ipv4.tcp_keepalive_intvl=60
+              sysctl -w net.ipv4.tcp_keepalive_probes=3
+          securityContext:
+            privileged: true
+        - name: init-thorchain
+          image: busybox:{{ .Values.global.images.busybox.tag }}@sha256:{{ .Values.global.images.busybox.hash }}
+          imagePullPolicy: IfNotPresent
+          command: ['sh', '-c', 'until nc -zv {{ .Values.bifrost.thorApi }}; do echo waiting for thornode; sleep 2; done']
       containers:
         - name: bifrost
           securityContext:
@@ -338,7 +338,7 @@ spec:
             - name: ETH_HOST
               value: {{ include "bifrost.ethereumDaemon" . }}
             - name: PEER
-              value: {{ default .Values.bifrost.peer .Values.global.peer }}
+              value: {{ default "" (default .Values.bifrost.peer .Values.global.peer) | quote }}
             - name: SIGNER_NAME
               value: {{ .Values.signer.name }}
             - name: SIGNER_PASSWD
@@ -384,21 +384,21 @@ spec:
             {{- toYaml .Values.bifrost.resources | nindent 12 }}
 
       volumes:
-      - name: data
+        - name: data
       {{- if and .Values.bifrost.persistence.enabled (not .Values.bifrost.persistence.hostPath) }}
-        persistentVolumeClaim:
-          claimName: {{ if .Values.bifrost.persistence.existingClaim }}{{ .Values.bifrost.persistence.existingClaim }}{{- else }}{{ template "bifrost.fullname" . }}{{- end }}
+          persistentVolumeClaim:
+            claimName: {{ if .Values.bifrost.persistence.existingClaim }}{{ .Values.bifrost.persistence.existingClaim }}{{- else }}{{ template "bifrost.fullname" . }}{{- end }}
       {{- else if and .Values.bifrost.persistence.enabled .Values.bifrost.persistence.hostPath }}
-        hostPath:
-          path: {{ .Values.bifrost.persistence.hostPath }}
-          type: DirectoryOrCreate
+          hostPath:
+            path: {{ .Values.bifrost.persistence.hostPath }}
+            type: DirectoryOrCreate
       {{- else }}
-        emptyDir: {}
+          emptyDir: {}
       {{- end }}
-      - name: scripts
-        configMap:
-          name: {{ include "bifrost.fullname" . }}-scripts
-          defaultMode: 0777
+        - name: scripts
+          configMap:
+            name: {{ include "bifrost.fullname" . }}-scripts
+            defaultMode: 0777
       {{- with .Values.bifrost.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
