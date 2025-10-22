@@ -43,7 +43,7 @@ data:
     apk add aria2 curl jq lz4 zstd
 
     # download snapshot
-    snapshotMD=https://raw.githubusercontent.com/48Club/bsc-snapshots/refs/heads/develop/README.md
+    snapshotMD=https://raw.githubusercontent.com/48Club/bsc-snapshots/refs/heads/main/README.md
     snapshotURL=$(curl -sL "$snapshotMD" | grep -m 1 -Eo "https:\/\/[a-zA-Z0-9.\/]+geth\.${SNAPSHOT_TYPE}\.[a-zA-Z0-9.]+")
     aria2c --continue --split=14 --max-connection-per-server=14 \
         --min-split-size=100M --out=snapshot.tar.zst "$snapshotURL"
