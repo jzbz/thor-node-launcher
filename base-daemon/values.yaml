@@ -1,12 +1,12 @@
 image:
   execution:
     name: us-docker.pkg.dev/oplabs-tools-artifacts/images/op-geth
-    tag: v1.101511.1
-    hash: 73be648a9b6091c4d691a2277ef6fc4da5ffba3ee68e59085604c53042dde291
+    tag: v1.101602.3
+    hash: 68910fc62fac1c8965009d56a5a59198c0d6c7fe885c11bea89176559d34089c
   beacon:
     name: us-docker.pkg.dev/oplabs-tools-artifacts/images/op-node
-    tag: v1.13.5
-    hash: 5bf6e17f1799059fb9e1a149d85a1fe35be1d815224d6158a503a012675a0447
+    tag: v1.13.7
+    hash: cc02219dcf60e336b4f00b903ad0df2666cb6fbe75309faecc3ba4e1f37d5a8e
 
 env:
   shared:

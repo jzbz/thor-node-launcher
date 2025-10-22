@@ -16,7 +16,7 @@ net: mainnet
 replicaCount: 1
 
 # via https://polkachu.com/api/v2/chain_snapshots/cosmos/mainnet or another provider
-snapshotURL: https://snapshots.polkachu.com/snapshots/cosmos/cosmos_26038960.tar.lz4
+snapshotURL: https://snapshots.polkachu.com/snapshots/cosmos/cosmos_27037281.tar.lz4
 addrbookURL: https://snapshots.polkachu.com/addrbook/cosmos/addrbook.json
 genesisURL: https://github.com/cosmos/mainnet/raw/master/genesis/genesis.cosmoshub-4.json.gz
 
