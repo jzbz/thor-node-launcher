@@ -11,8 +11,6 @@ image:
   tag: tron-daemon-4.8.0-1
   hash: b60d4a7188ed09409ffdf9c2ff2d823c606b2041f13355e06f0534b28156981e
 
-flags:
-
 imagePullSecrets: []
 nameOverride: "tron-daemon"
 fullnameOverride: ""
