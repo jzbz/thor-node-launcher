@@ -19,7 +19,7 @@ data:
     HEIGHT=$(geth --datadir /root/.ethereum/base-mainnet attach --exec eth.blockNumber) || exit 1
 
     # first time we are syncing from scratch
-    if [ "$HEIGHT" = "0" ]; then
+    if [ "$HEIGHT" = "0" ] || [ "$SYNCING" != "false" ]; then
       exit 0
     fi
 

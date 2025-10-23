@@ -88,8 +88,9 @@ spec:
             timeoutSeconds: 10
             exec:
               command:
-                - test
-                - $(geth --datadir /root/.ethereum/base-mainnet attach --exec net.listening) == "true"
+                - sh
+                - -c
+                - test "$(geth --datadir /root/.ethereum/base-mainnet attach --exec 'eth.syncing == false && net.listening')" == "true"
           resources:
             {{- toYaml .Values.resources.execution | nindent 12 }}
 
