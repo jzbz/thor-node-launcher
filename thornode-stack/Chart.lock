@@ -47,5 +47,8 @@ dependencies:
 - name: tron-daemon
   repository: file://../tron-daemon
   version: 0.1.0
-digest: sha256:e16a481c2536b65d808bef9807719b31b83cba82c5f79b318964560cbde3ee43
-generated: "2025-07-28T15:19:42.924329157-06:00"
+- name: ton-daemon
+  repository: file://../ton-daemon
+  version: 0.1.0
+digest: sha256:96034a4fa00f5d40941ff72fd6ebd6cc841e04d4b46c2e13310f6c6788254038
+generated: "2025-10-24T19:53:09.685965+02:00"

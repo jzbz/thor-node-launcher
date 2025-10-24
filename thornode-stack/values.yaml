@@ -56,3 +56,6 @@ xrp-daemon:
 
 tron-daemon:
   fullnameOverride: tron-daemon
+
+ton-daemon:
+  fullnameOverride: ton-daemon

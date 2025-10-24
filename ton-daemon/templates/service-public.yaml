@@ -1,0 +1,47 @@
+{{- if .Values.service.public.enabled }}
+{{- $validTypes := list "NodePort" "LoadBalancer" -}}
+{{- if not (has .Values.service.public.type $validTypes) -}}
+{{- fail (printf "service.public.type must be one of: %s" (join ", " $validTypes)) -}}
+{{- end }}
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ton-daemon.fullname" . }}-public
+  labels:
+    {{- include "ton-daemon.labels" . | nindent 4 }}
+    app.kubernetes.io/component: public
+spec:
+  type: {{ .Values.service.public.type }}
+  externalTrafficPolicy: Local
+  ports:
+    {{- with .Values.service.public.expose }}
+    {{- if .p2p.enabled }}
+    - port: {{ .p2p.port }}
+      {{- if eq $.Values.service.public.type "NodePort" }}
+      nodePort: {{ .p2p.port }}
+      {{- end }}
+      targetPort: p2p
+      protocol: UDP
+      name: p2p
+    {{- end }}
+    {{- if .console.enabled }}
+    - port: {{ .console.port }}
+      {{- if eq $.Values.service.public.type "NodePort" }}
+      nodePort: {{ .console.port }}
+      {{- end }}
+      targetPort: console
+      name: console
+    {{- end }}
+    {{- if .lite.enabled }}
+    - port: {{ .lite.port }}
+      {{- if eq $.Values.service.public.type "NodePort" }}
+      nodePort: {{ .lite.port }}
+      {{- end }}
+      targetPort: lite
+      name: lite
+    {{- end }}
+    {{- end }}
+  selector:
+    {{- include "ton-daemon.selectorLabels" . | nindent 4 }}
+{{- end }}

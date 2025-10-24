@@ -56,3 +56,6 @@ cardano-daemon:
 
 tron-daemon:
   enabled: true
+
+ton-daemon:
+  enabled: false

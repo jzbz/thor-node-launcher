@@ -1,0 +1,137 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ton-daemon.fullname" . }}
+  labels:
+    {{- include "ton-daemon.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "ton-daemon.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        network-policy: external-egress-only
+        {{- include "ton-daemon.labels" . | nindent 8 }}
+    spec:
+      {{- if .Values.hostNetwork }}
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      {{- end }}
+      automountServiceAccountToken: false
+      serviceAccountName: default
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ .Chart.Name }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          image: {{ .Values.image.name }}:{{ .Values.image.tag | default .Chart.AppVersion }}-{{ .Values.image.arch | default "amd64" }}@sha256:{{ .Values.image.hash }}
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: PUBLIC_IP
+              {{- if .Values.publicIp }}
+              value: {{ .Values.publicIp }}
+              {{- else }}
+              valueFrom:
+                fieldRef:
+                  fieldPath: {{ include "ton-daemon.ip" . }}
+              {{- end }}
+            - name: GLOBAL_CONFIG_URL
+              value: {{ .Values.globalConfigUrl }}
+            - name: DUMP_URL
+              value: {{ .Values.dumpUrl }}
+            - name: LITESERVER
+              value: {{ .Values.liteServer | default true | quote }}
+            - name: VALIDATOR_PORT
+              value: {{ .Values.service.port.p2p | quote }}
+            - name: CONSOLE_PORT
+              value: {{ .Values.service.port.console | quote }}
+            - name: LITE_PORT
+              value: {{ .Values.service.port.lite | quote }}
+            - name: STATE_TTL
+              value: {{ .Values.stateTtl | default 86400 | quote }}
+            - name: ARCHIVE_TTL
+              value: {{ .Values.archiveTtl | default 86400 | quote }}
+            - name: THREADS
+              value: {{ .Values.threads | default 8 | quote }}
+            - name: VERBOSITY
+              value: {{ .Values.verbosity | default 3 | quote }}
+          ports:
+            - name: p2p
+              containerPort: {{ .Values.service.port.p2p }}
+              protocol: UDP
+            - name: console
+              containerPort: {{ .Values.service.port.console }}
+            - name: lite
+              containerPort: {{ .Values.service.port.lite }}
+          startupProbe:
+            failureThreshold: 1800
+            periodSeconds: 10
+            timeoutSeconds: 10
+            exec:
+              command:
+                - /scripts/probe.sh
+          livenessProbe:
+            failureThreshold: 18
+            periodSeconds: 10
+            timeoutSeconds: 10
+            exec:
+              command:
+                - /scripts/probe.sh
+          readinessProbe:
+            failureThreshold: 6
+            successThreshold: 3
+            periodSeconds: 10
+            timeoutSeconds: 10
+            exec:
+              command:
+                - /scripts/probe.sh
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+            - name: data
+              mountPath: /var/ton-work/db
+      volumes:
+        - name: scripts
+          configMap:
+            name: {{ include "ton-daemon.fullname" . }}-scripts
+            defaultMode: 493 # 0755
+        - name: data
+          {{- if and .Values.persistence.enabled (not .Values.persistence.hostPath) }}
+          persistentVolumeClaim:
+            claimName: {{ if .Values.persistence.existingClaim }}{{ .Values.persistence.existingClaim }}{{- else }}{{ template "ton-daemon.fullname" . }}{{- end }}
+          {{- else if and .Values.persistence.enabled .Values.persistence.hostPath }}
+          hostPath:
+            path: {{ .Values.persistence.hostPath }}
+            type: DirectoryOrCreate
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

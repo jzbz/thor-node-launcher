@@ -1,0 +1,7 @@
+apiVersion: v2
+name: ton-daemon
+description: Ton Daemon Component
+type: application
+version: 0.1.0
+
+appVersion: v2025.12

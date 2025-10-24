@@ -1,0 +1,91 @@
+# Default values for ton-daemon.
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+publicIp: ""
+globalConfigUrl: https://api.tontech.io/ton/wallet-mainnet.autoconf.json
+dumpUrl: https://dump.ton.org/dumps/latest.tar.lz
+liteServer: ""
+stateTtl: ""
+archiveTtl: ""
+threads: ""
+verbosity: ""
+
+replicaCount: 1
+
+image:
+  name: ghcr.io/ton-blockchain/ton
+  hash: ab2f12f7135b30d122c327a8512824a02630310aeea66b996ede4aac82f1b488
+  tag: ""
+  arch: ""
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+podSecurityContext: {}
+securityContext: {}
+
+hostNetwork: false
+
+service:
+  public:
+    enabled: true
+    type: NodePort # Or LoadBalancer
+    expose:
+      p2p:
+        enabled: true
+        port: 30001
+      console:
+        enabled: false
+        port: 30002
+      lite:
+        enabled: false
+        port: 30003
+
+  port:
+    p2p: 30001
+    console: 30002
+    lite: 30003
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    []
+    # - host: console.example.local
+    #   paths:
+    #     - path: /
+    #       pathType: Prefix
+    #       backend:
+    #         service:
+    #           name: console
+    # - host: lite.example.local
+    #   paths:
+    #     - path: /
+    #       pathType: Prefix
+    #       backend:
+    #         service:
+    #           name: lite
+  tls: []
+
+persistence:
+  enabled: true
+  size: 800Gi
+  accessMode: ReadWriteOnce
+  # storageClass: "-"
+
+resources:
+  requests:
+    cpu: 16
+    memory: 64Gi
+  limits:
+    cpu: 32
+    memory: 128Gi
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}
