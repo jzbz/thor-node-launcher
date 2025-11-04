@@ -176,6 +176,9 @@ bifrost:
     # noble chain
     BIFROST_CHAINS_NOBLE_DISABLED: "true"
 
+    # solana chain
+    BIFROST_CHAINS_SOL_DISABLED: "true"
+
     # Enshired Oracle
     BIFROST_ORACLE_ENABLED: "true"
 
