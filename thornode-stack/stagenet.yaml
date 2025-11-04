@@ -11,12 +11,15 @@ midgard:
     MIDGARD_GENESIS_INITIAL_BLOCK_HASH: ""
 
 thornode:
+  env:
+    # TODO: remove after patch in 3.13
+    THOR_API_QUOTE_MAX_LAG: "96h"
+    THOR_SEED_NODES_ENDPOINT: "https://stagenet-thornode.ninerealms.com/thorchain/nodes"
   versions:
     - height: 0
-      image: registry.gitlab.com/thorchain/thornode:stagenet-2.137.3@sha256:0224c8086d02647eb835e11d47386cfa5d5dbee6994b1d8c2bf02514d5f8061f
+      image: registry.gitlab.com/thorchain/thornode:stagenet-3.12.3@sha256:eea86090c9bea7b0bb2cedf7e8ce6882053e1195618f3b15cac4412de6a67f80
       containers:
-        bifrost: registry.gitlab.com/thorchain/thornode:stagenet-2.137.3@sha256:0224c8086d02647eb835e11d47386cfa5d5dbee6994b1d8c2bf02514d5f8061f
-    # Add chain versions here for future scheduled upgrades and historical sync
+        bifrost: registry.gitlab.com/thorchain/thornode:stagenet-3.12.3@sha256:eea86090c9bea7b0bb2cedf7e8ce6882053e1195618f3b15cac4412de6a67f80
 
 bitcoin-daemon:
   enabled: true
