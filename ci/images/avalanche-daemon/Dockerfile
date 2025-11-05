@@ -1,4 +1,4 @@
-# Upstream: https://github.com/ava-labs/avalanchego/blob/v1.13.0/Dockerfile
+# Upstream: https://github.com/ava-labs/avalanchego/blob/v1.14.0/Dockerfile
 
 # Changes to the minimum golang version must also be replicated in
 # scripts/ansible/roles/golang_base/defaults/main.yml
@@ -11,7 +11,7 @@
 FROM golang:1.24-bookworm AS builder
 
 COPY version /version
-ARG COMMIT=c2563d13031197962d20f25b576560d029c5125c
+ARG COMMIT=dce38e90b1542fafa3c2b8efa8ef864d7a370eb6
 WORKDIR /build
 RUN TAG="v$(sed 's/-.*//' /version)" && \
   git init && \
