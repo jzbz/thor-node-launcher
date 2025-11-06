@@ -385,6 +385,10 @@ thornode_exec() {
   kubectl exec -it -n "$NAME" -c node thornode-0 -- "$@"
 }
 
+bifrost_exec() {
+  kubectl exec -it -n "$NAME" -c bifrost bifrost-0 -- "$@"
+}
+
 display_status() {
   APP=thornode
   POD=thornode

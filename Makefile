@@ -164,6 +164,9 @@ observe-tx-ins: ## Manually observe missed inbound transactions.
 observe-tx-outs: ## Manually observe missed outbound transactions.
 	@./scripts/observe-tx-outs.sh
 
+scanner: ## Display scanner status from bifrost
+	@./scripts/scanner.sh
+
 destroy-tools: destroy-prometheus destroy-loki destroy-cosmos-operator ## Uninstall Prometheus/Grafana, Loki, and Cosmos Operator
 
 install-loki: repos ## Install/Update Loki logs management stack
