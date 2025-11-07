@@ -2,6 +2,8 @@ extends: default
 
 rules:
   comments-indentation: disable
+  comments:
+    min-spaces-from-content: 1
   document-start:
     present: false
   line-length:
