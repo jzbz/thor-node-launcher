@@ -38,7 +38,7 @@ pull: ## Git pull node-launcher repository
 
 update-dependencies:
 	@echo "=> Updating Helm chart dependencies"
-	@helm dependencies update ./thornode-stack
+	@helm dependencies update --skip-refresh ./thornode-stack
 	@echo
 
 update-trust-state: ## Updates statesync trusted height/hash and Midgard blockstore hashes from Nine Realms

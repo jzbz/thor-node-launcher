@@ -6,7 +6,7 @@ get_image_versions() {
   local NET="$1"
   (
     pushd thornode-stack/
-    helm dependency build
+    helm dependency build --skip-refresh
     popd
   ) &>/dev/null
   helm template --values thornode-stack/"$CONF".yaml \
