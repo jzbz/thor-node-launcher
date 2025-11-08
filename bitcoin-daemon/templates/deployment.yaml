@@ -47,15 +47,12 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /home/bitcoin/.bitcoin
-          env:
-            - name: NET
-              value: {{ include "bitcoin-daemon.net" . }}
           ports:
             - name: p2p
-              containerPort: {{ include "bitcoin-daemon.p2p" . }}
+              containerPort: {{ .Values.service.port.p2p }}
               protocol: TCP
             - name: rpc
-              containerPort: {{ include "bitcoin-daemon.rpc" . }}
+              containerPort: {{ .Values.service.port.rpc }}
               protocol: TCP
           startupProbe:
             failureThreshold: 60

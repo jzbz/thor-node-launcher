@@ -4,8 +4,6 @@
 
 replicaCount: 1
 
-net: mainnet
-
 image:
   name: registry.gitlab.com/thorchain/devops/node-launcher
   tag: "dogecoin-daemon-1.14.9"
@@ -17,9 +15,7 @@ fullnameOverride: ""
 
 persistence:
   enabled: true
-  size:
-    stagenet: 300Gi
-    mainnet: 300Gi
+  size: 300Gi
   accessMode: ReadWriteOnce
   # storageClass: "-"
 
@@ -38,12 +34,8 @@ securityContext:
 service:
   type: ClusterIP
   port:
-    mainnet:
-      p2p: 22556
-      rpc: 22555
-    stagenet:
-      p2p: 22556
-      rpc: 22555
+    p2p: 22556
+    rpc: 22555
 
 ingress:
   enabled: false

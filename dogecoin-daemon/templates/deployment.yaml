@@ -51,15 +51,12 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /home/dogecoin/.dogecoin
-          env:
-            - name: NET
-              value: {{ include "dogecoin-daemon.net" . }}
           ports:
             - name: p2p
-              containerPort: {{ include "dogecoin-daemon.p2p" . }}
+              containerPort: {{ .Values.service.port.p2p }}
               protocol: TCP
             - name: rpc
-              containerPort: {{ include "dogecoin-daemon.rpc" . }}
+              containerPort: {{ .Values.service.port.rpc }}
               protocol: TCP
           startupProbe:
             failureThreshold: 60

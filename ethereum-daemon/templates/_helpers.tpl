@@ -55,10 +55,3 @@ Tag
 {{- define "daemon.tag" -}}
     {{ .Values.image.eth.tag | default .Chart.AppVersion }}
 {{- end -}}
-
-{{/*
-Net
-*/}}
-{{- define "ethereum-daemon.net" -}}
-{{- default .Values.net .Values.global.net -}}
-{{- end -}}

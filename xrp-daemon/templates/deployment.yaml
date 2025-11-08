@@ -46,10 +46,10 @@ spec:
             mountPath: /scripts
         ports:
           - name: rpc
-            containerPort: {{ include "xrp-daemon.rpc" . }}
+            containerPort: {{ .Values.service.port.rpc }}
             protocol: TCP
           - name: p2p
-            containerPort: {{ include "xrp-daemon.p2p" . }}
+            containerPort: {{ .Values.service.port.p2p }}
             protocol: TCP
         startupProbe:
           failureThreshold: 120  # 1 hour, time to get state and initial ledgers

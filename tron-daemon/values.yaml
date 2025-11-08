@@ -2,8 +2,6 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-net: mainnet
-
 replicaCount: 1
 
 image:
@@ -20,20 +18,12 @@ hostNetwork: false
 service:
   type: ClusterIP
   port:
-    mainnet:
-      p2p: 18888
-      fullnode_http_api: 8090
-      solidity_http_api: 8091
-      fullnode_json_rpc: 8545
-      solidity_json_rpc: 8555
-      grpc_rpc: 50051
-    stagenet:
-      p2p: 18888
-      fullnode_http_api: 8090
-      solidity_http_api: 8091
-      fullnode_json_rpc: 8545
-      solidity_json_rpc: 8555
-      grpc_rpc: 50051
+    p2p: 18888
+    fullnode_http_api: 8090
+    solidity_http_api: 8091
+    fullnode_json_rpc: 8545
+    solidity_json_rpc: 8555
+    grpc_rpc: 50051
 
 ingress:
   enabled: false
@@ -43,9 +33,7 @@ ingress:
 
 persistence:
   enabled: true
-  size:
-    mainnet: 250Gi
-    stagenet: 250Gi
+  size: 250Gi
   accessMode: ReadWriteOnce
   # storageClass: "-"
 

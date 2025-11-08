@@ -63,9 +63,6 @@ spec:
               mountPath: /scripts
             - name: data
               mountPath: /root
-          env:
-            - name: NET
-              value: {{ include "ethereum-daemon.net" . }}
           ports:
             - name: rpc
               containerPort: {{ .Values.service.port }}

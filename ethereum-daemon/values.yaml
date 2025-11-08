@@ -2,8 +2,6 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-net: mainnet
-
 # Leveraging a checkpoint for the beacon chain will use less disk space and reduce sync
 # time for the beacon chain to a few minutes (geth may still take hours or days). One
 # provider list is found at https://eth-clients.github.io/checkpoint-sync-endpoints -
@@ -67,9 +65,7 @@ ingress:
 
 persistence:
   enabled: true
-  size:
-    stagenet: 900Gi
-    mainnet: 1792Gi
+  size: 1792Gi # 900Gi stagenet
   accessMode: ReadWriteOnce
   # storageClass: "-"
   #

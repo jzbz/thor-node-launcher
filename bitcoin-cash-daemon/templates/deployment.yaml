@@ -43,10 +43,10 @@ spec:
               mountPath: /home/bitcoin/.bitcoin
           ports:
             - name: p2p
-              containerPort: {{ include "bitcoin-cash-daemon.p2p" . }}
+              containerPort: {{ .Values.service.port.p2p }}
               protocol: TCP
             - name: rpc
-              containerPort: {{ include "bitcoin-cash-daemon.rpc" . }}
+              containerPort: {{ .Values.service.port.rpc }}
               protocol: TCP
           startupProbe:
             failureThreshold: 60

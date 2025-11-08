@@ -48,36 +48,3 @@ Selector labels
 app.kubernetes.io/name: {{ include "litecoin-daemon.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
-
-{{/*
-Net
-*/}}
-{{- define "litecoin-daemon.net" -}}
-{{- default .Values.net .Values.global.net -}}
-{{- end -}}
-
-{{/*
-RPC Port
-*/}}
-{{- define "litecoin-daemon.rpc" -}}
-{{- if eq (include "litecoin-daemon.net" .) "mainnet" -}}
-    {{ .Values.service.port.mainnet.rpc}}
-{{- else if eq (include "litecoin-daemon.net" .) "stagenet" -}}
-    {{ .Values.service.port.stagenet.rpc}}
-{{- else -}}
-    {{ .Values.service.port.mainnet.rpc}}
-{{- end -}}
-{{- end -}}
-
-{{/*
-P2P Port
-*/}}
-{{- define "litecoin-daemon.p2p" -}}
-{{- if eq (include "litecoin-daemon.net" .) "mainnet" -}}
-    {{ .Values.service.port.mainnet.p2p}}
-{{- else if eq (include "litecoin-daemon.net" .) "stagenet" -}}
-    {{ .Values.service.port.stagenet.p2p}}
-{{- else -}}
-    {{ .Values.service.port.mainnet.p2p}}
-{{- end -}}
-{{- end -}}

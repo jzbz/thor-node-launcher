@@ -14,8 +14,6 @@ versions:
   - height: 28356500
     image: registry.gitlab.com/thorchain/devops/node-launcher:gaia-daemon-25.2.0@sha256:7e98dae196828f2323e192db4a0d97b637e3f807ad189200f0c34eb2b6e32236
 
-net: mainnet
-
 replicaCount: 1
 
 # via https://polkachu.com/api/v2/chain_snapshots/cosmos/mainnet or another provider
@@ -30,14 +28,9 @@ fullnameOverride: ""
 service:
   type: ClusterIP
   port:
-    mainnet:
-      p2p: 26656
-      rpc: 26657
-      grpc: 9090
-    stagenet:
-      p2p: 26656
-      rpc: 26657
-      grpc: 9090
+    p2p: 26656
+    rpc: 26657
+    grpc: 9090
 
 ingress:
   enabled: false
@@ -61,9 +54,7 @@ ingress:
 
 persistence:
   enabled: true
-  size:
-    mainnet: 250Gi
-    stagenet: 250Gi
+  size: 250Gi
   accessMode: ReadWriteOnce
   # storageClass: "-"
 

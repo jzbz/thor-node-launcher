@@ -67,10 +67,10 @@ spec:
             mountPath: /scripts
         ports:
           - name: n2n
-            containerPort: {{ include "cardano-daemon.n2n" . }}
+            containerPort: {{ .Values.service.port.n2n }}
             protocol: TCP
           - name: n2c
-            containerPort: {{ include "cardano-daemon.n2c" . }}
+            containerPort: {{ .Values.service.port.n2c }}
             protocol: TCP
         args:
           - run

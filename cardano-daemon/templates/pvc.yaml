@@ -10,13 +10,7 @@ spec:
     - {{ .Values.persistence.accessMode | quote }}
   resources:
     requests:
-      {{- if eq (include "cardano-daemon.net" .) "mainnet" }}
-      storage: {{ .Values.persistence.size.mainnet | quote }}
-      {{- else if eq (include "cardano-daemon.net" .) "stagenet" }}
-      storage: {{ .Values.persistence.size.stagenet | quote }}
-      {{- else }}
-      storage: {{ .Values.persistence.size.mainnet | quote }}
-      {{- end }}
+      storage: {{ .Values.persistence.size | quote }}
 {{- if .Values.persistence.storageClass }}
 {{- if (eq "-" .Values.persistence.storageClass) }}
   storageClassName: ""

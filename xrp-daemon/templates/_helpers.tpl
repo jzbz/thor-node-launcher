@@ -49,36 +49,3 @@ Selector labels
 app.kubernetes.io/name: {{ include "xrp-daemon.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
-
-{{/*
-Net
-*/}}
-{{- define "xrp-daemon.net" -}}
-{{- default .Values.net .Values.global.net -}}
-{{- end -}}
-
-{{/*
-RPC Port
-*/}}
-{{- define "xrp-daemon.rpc" -}}
-{{- if eq (include "xrp-daemon.net" .) "mainnet" -}}
-    {{ .Values.service.port.mainnet.rpc }}
-{{- else if eq (include "xrp-daemon.net" .) "stagenet" -}}
-    {{ .Values.service.port.stagenet.rpc }}
-{{- else -}}
-    {{ .Values.service.port.mainnet.rpc }}
-{{- end -}}
-{{- end -}}
-
-{{/*
-P2P Port
-*/}}
-{{- define "xrp-daemon.p2p" -}}
-{{- if eq (include "xrp-daemon.net" .) "mainnet" -}}
-    {{ .Values.service.port.mainnet.p2p }}
-{{- else if eq (include "xrp-daemon.net" .) "stagenet" -}}
-    {{ .Values.service.port.stagenet.p2p }}
-{{- else -}}
-    {{ .Values.service.port.mainnet.p2p }}
-{{- end -}}
-{{- end -}}

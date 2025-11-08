@@ -2,8 +2,6 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-net: mainnet
-
 replicaCount: 1
 
 image:
@@ -54,9 +52,7 @@ ingress:
 
 persistence:
   enabled: true
-  size:
-    stagenet: 1Ti
-    mainnet: 1Ti
+  size: 1Ti
   accessMode: ReadWriteOnce
   # storageClass: "-"
   #

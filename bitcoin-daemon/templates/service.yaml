@@ -8,14 +8,14 @@ spec:
   type: {{ .Values.service.type }}
   ports:
     - name: p2p
-      port: {{ include "bitcoin-daemon.p2p" . }}
+      port: {{ .Values.service.port.p2p }}
       targetPort: p2p
       protocol: TCP
       {{ if eq .Values.service.type "NodePort" }}
       nodePort: {{.Values.service.port.p2p}}
       {{ end }}
     - name: rpc
-      port: {{ include "bitcoin-daemon.rpc" . }}
+      port: {{ .Values.service.port.rpc }}
       targetPort: rpc
       protocol: TCP
       {{ if eq .Values.service.type "NodePort" }}

@@ -64,22 +64,22 @@ spec:
           {{- toYaml .Values.env | nindent 10 }}
         ports:
           - name: fn-http-api
-            containerPort: {{ include "tron-daemon.fullnode_http_api" . }}
+            containerPort: {{ .Values.service.port.fullnode_http_api }}
             protocol: TCP
           - name: sol-http-api
-            containerPort: {{ include "tron-daemon.solidity_http_api" . }}
+            containerPort: {{ .Values.service.port.solidity_http_api }}
             protocol: TCP
           - name: p2p
-            containerPort: {{ include "tron-daemon.p2p" . }}
+            containerPort: {{ .Values.service.port.p2p }}
             protocol: TCP
           - name: fn-json-rpc
-            containerPort: {{ include "tron-daemon.fullnode_json_rpc" . }}
+            containerPort: {{ .Values.service.port.fullnode_json_rpc }}
             protocol: TCP
           - name: sol-json-rpc
-            containerPort: {{ include "tron-daemon.solidity_json_rpc" . }}
+            containerPort: {{ .Values.service.port.solidity_json_rpc }}
             protocol: TCP
           - name: grpc-rpc
-            containerPort: {{ include "tron-daemon.grpc_rpc" . }}
+            containerPort: {{ .Values.service.port.grpc_rpc }}
             protocol: TCP
         startupProbe:
           failureThreshold: 600

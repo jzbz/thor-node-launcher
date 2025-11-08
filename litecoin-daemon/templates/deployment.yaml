@@ -43,10 +43,10 @@ spec:
               mountPath: /home/litecoin/.litecoin
           ports:
             - name: p2p
-              containerPort: {{ include "litecoin-daemon.p2p" . }}
+              containerPort: {{ .Values.service.port.p2p }}
               protocol: TCP
             - name: rpc
-              containerPort: {{ include "litecoin-daemon.rpc" . }}
+              containerPort: {{ .Values.service.port.rpc }}
               protocol: TCP
           startupProbe:
             failureThreshold: 60

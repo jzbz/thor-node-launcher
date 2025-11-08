@@ -8,11 +8,11 @@ spec:
   type: {{ .Values.service.type }}
   ports:
     - name: rpc
-      port: {{ include "xrp-daemon.rpc" . }}
+      port: {{ .Values.service.port.rpc }}
       targetPort: rpc
       protocol: TCP
     - name: p2p
-      port: {{ include "xrp-daemon.p2p" . }}
+      port: {{ .Values.service.port.p2p }}
       targetPort: p2p
       protocol: TCP
   selector:

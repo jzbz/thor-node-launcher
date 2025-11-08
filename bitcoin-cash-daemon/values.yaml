@@ -4,8 +4,6 @@
 
 replicaCount: 1
 
-net: mainnet
-
 image:
   name: registry.gitlab.com/thorchain/devops/node-launcher
   tag: "bitcoin-cash-daemon-28.0.1"
@@ -17,9 +15,7 @@ fullnameOverride: ""
 
 persistence:
   enabled: true
-  size:
-    stagenet: 400Gi
-    mainnet: 400Gi
+  size: 400Gi
   accessMode: ReadWriteOnce
   # storageClass: "-"
 
@@ -38,12 +34,8 @@ securityContext:
 service:
   type: ClusterIP
   port:
-    mainnet:
-      p2p: 8333
-      rpc: 8332
-    stagenet:
-      p2p: 8333
-      rpc: 8332
+    p2p: 8333
+    rpc: 8332
 
 ingress:
   enabled: false

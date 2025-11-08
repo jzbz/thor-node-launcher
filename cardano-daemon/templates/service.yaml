@@ -8,11 +8,11 @@ spec:
   type: {{ .Values.service.type }}
   ports:
     - name: n2n
-      port: {{ include "cardano-daemon.n2n" . }}
+      port: {{ .Values.service.port.n2n }}
       targetPort: n2n
       protocol: TCP
     - name: n2c
-      port: {{ include "cardano-daemon.n2c" . }}
+      port: {{ .Values.service.port.n2c }}
       targetPort: n2c
       protocol: TCP
   selector:

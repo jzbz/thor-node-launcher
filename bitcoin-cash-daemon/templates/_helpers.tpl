@@ -48,36 +48,3 @@ Selector labels
 app.kubernetes.io/name: {{ include "bitcoin-cash-daemon.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
-
-{{/*
-Net
-*/}}
-{{- define "bitcoin-cash-daemon.net" -}}
-{{- default .Values.net .Values.global.net -}}
-{{- end -}}
-
-{{/*
-RPC Port
-*/}}
-{{- define "bitcoin-cash-daemon.rpc" -}}
-{{- if eq (include "bitcoin-cash-daemon.net" .) "mainnet" -}}
-    {{ .Values.service.port.mainnet.rpc}}
-{{- else if eq (include "bitcoin-cash-daemon.net" .) "stagenet" -}}
-    {{ .Values.service.port.stagenet.rpc}}
-{{- else -}}
-    {{ .Values.service.port.mainnet.rpc}}
-{{- end -}}
-{{- end -}}
-
-{{/*
-P2P Port
-*/}}
-{{- define "bitcoin-cash-daemon.p2p" -}}
-{{- if eq (include "bitcoin-cash-daemon.net" .) "mainnet" -}}
-    {{ .Values.service.port.mainnet.p2p}}
-{{- else if eq (include "bitcoin-cash-daemon.net" .) "stagenet" -}}
-    {{ .Values.service.port.stagenet.p2p}}
-{{- else -}}
-    {{ .Values.service.port.mainnet.p2p}}
-{{- end -}}
-{{- end -}}

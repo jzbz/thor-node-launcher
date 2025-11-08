@@ -55,10 +55,3 @@ Tag
 {{- define "daemon.tag" -}}
     {{ .Values.image.tag | default .Chart.AppVersion }}
 {{- end -}}
-
-{{/*
-Net
-*/}}
-{{- define "binance-smart-daemon.net" -}}
-{{- default .Values.net .Values.global.net -}}
-{{- end -}}

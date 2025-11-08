@@ -2,8 +2,6 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-net: mainnet
-
 replicaCount: 1
 
 image:
@@ -22,12 +20,8 @@ hostNetwork: false
 service:
   type: ClusterIP
   port:
-    mainnet:
-      n2n: 3001
-      n2c: 7007
-    stagenet:
-      n2n: 3001
-      n2c: 7007
+    n2n: 3001
+    n2c: 7007
 
 ingress:
   enabled: false
@@ -51,9 +45,7 @@ ingress:
 
 persistence:
   enabled: true
-  size:
-    mainnet: 250Gi
-    stagenet: 250Gi
+  size: 250Gi
   accessMode: ReadWriteOnce
   # storageClass: "-"
 
