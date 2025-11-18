@@ -25,9 +25,7 @@ statesync:
 
 # provide custom environment variables to override config defaults:
 # https://gitlab.com/thorchain/thornode/-/blob/develop/config/default.yaml
-env:
-  # temporary for 3.12 upgrade to include older retired vaults for recovery migration
-  THOR_VAULT_PUBKEYS_CUTOFF_BLOCKS: "3000000"
+env: {}
 
 debug: false
 chainID:

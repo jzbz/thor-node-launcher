@@ -16,6 +16,10 @@ gitlab_registry_digest() {
     DIGEST=$(
       curl -I -s \
         -H "Authorization: Bearer ${token}" \
+        -H "Accept: application/vnd.oci.image.index.v1+json,\
+            application/vnd.oci.image.manifest.v1+json,\
+            application/vnd.docker.distribution.manifest.list.v2+json,\
+            application/vnd.docker.distribution.manifest.v2+json" \
         "https://registry.gitlab.com/v2/${registry}/manifests/${tag}" |
         awk -F'[[:space:]]' '/docker-content-digest/ { print $2 }'
     )
