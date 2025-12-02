@@ -90,8 +90,8 @@ spec:
               - /scripts/probe.sh
         livenessProbe:
           timeoutSeconds: 10
-          periodSeconds: 30
-          failureThreshold: 10
+          periodSeconds: 60
+          failureThreshold: 30
           exec:
             command:
               - /scripts/probe.sh
