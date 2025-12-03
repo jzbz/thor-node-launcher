@@ -104,6 +104,7 @@ spec:
             - --jwt-secret=/data/jwt.hex
             - --grpc-gateway-host=0.0.0.0  # used by node status
             - --checkpoint-sync-url={{ .Values.beaconCheckpointSyncUrl }}
+            - --subscribe-all-data-subnets
             - --mainnet
           ports:
             - name: beacon
