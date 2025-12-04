@@ -6,8 +6,8 @@ replicaCount: 1
 
 image:
   name: xrpllabsofficial/xrpld
-  tag: "2.6.1"
-  hash: "3bbffc11fe52795dd207438900ef04ad82b2d3a44b70f3b35e402627e79596f7"
+  tag: "2.6.2"
+  hash: "2e27ffd101f7542eb7c8d8c2af647271acd204656a7af6f4eee2670a7dbe3a52"
 
 imagePullSecrets: []
 nameOverride: ""
