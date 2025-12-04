@@ -105,6 +105,7 @@ spec:
             - --grpc-gateway-host=0.0.0.0  # used by node status
             - --checkpoint-sync-url={{ .Values.beaconCheckpointSyncUrl }}
             - --subscribe-all-data-subnets
+            - --disable-last-epoch-targets
             - --mainnet
           ports:
             - name: beacon
