@@ -9,7 +9,7 @@ minio:
     hash: 858ee1ca619396ea1b77cc12a36b857a6b57cb4f5d53128b1224365ee1da7305
 
   pvc:
-    size: 2Ti
+    size: 2.5Ti
 
   nginx:
     image:
@@ -22,8 +22,8 @@ events:
 
   image:
     name: registry.gitlab.com/thorchain/thornode
-    tag: events-mainnet-3.12.0
-    hash: 7ce54b1cfbe9ac8c7f7ff34f0993b67d37a8e90bb90471b27750bba027ac8bfc
+    tag: events-mainnet-3.14.0
+    hash: c29de9195b820d6f6b708f1167dd2db57ceb676be3e4ad167a75d16094e3fff6
 
   pvc:
     size: 1Gi
