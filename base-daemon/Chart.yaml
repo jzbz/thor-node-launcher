@@ -1,7 +1,7 @@
 apiVersion: v2
 name: base-daemon
-description: Base Daemon
+description: Base Daemon Component
 type: application
 version: 0.1.0
 
-appVersion: v0.14.9
+appVersion: v1.0.1

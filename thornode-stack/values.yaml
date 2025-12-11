@@ -51,6 +51,9 @@ avalanche-daemon:
 binance-smart-daemon:
   fullnameOverride: binance-smart-daemon
 
+base-daemon:
+  fullnameOverride: base-daemon
+
 xrp-daemon:
   fullnameOverride: xrp-daemon
 

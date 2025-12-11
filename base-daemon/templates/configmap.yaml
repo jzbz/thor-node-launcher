@@ -1,38 +1,290 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ .Chart.Name }}
+  name: {{ include "base-daemon.fullname" . }}-env
+  labels:
+    {{- include "base-daemon.labels" . | nindent 4 }}
+data:
+  # Network Configuration
+  RETH_CHAIN: base
+  BASE_NODE_NETWORK: base
+
+  # Base Sequencer Endpoints
+  RETH_SEQUENCER_HTTP: https://mainnet-sequencer.base.org
+
+  # Engine Configuration
+  BASE_NODE_L2_ENGINE_RPC: http://localhost:8551
+  BASE_NODE_L2_ENGINE_AUTH: /data/jwt.hex
+  RPC_PORT: {{ .Values.service.port.execution.rpc | quote }}
+  WS_PORT: {{ .Values.service.port.execution.ws | quote }}
+
+  # P2P Configuration
+  BASE_NODE_P2P_LISTEN_IP: 0.0.0.0
+  BASE_NODE_P2P_ADVERTISE_TCP_PORT: {{ .Values.service.port.consensus.p2p | quote }}
+  BASE_NODE_P2P_ADVERTISE_UDP_PORT: {{ .Values.service.port.consensus.p2p | quote }}
+  BASE_NODE_P2P_BOOTNODES: {{ .Values.p2pBootnodes | quote }}
+
+  # Logging & Monitoring
+  BASE_NODE_LOG_VERBOSITY: "3"
+  BASE_NODE_LOG_FORMAT: json
+  BASE_NODE_METRICS_ENABLED: "true"
+  BASE_NODE_METRICS_ADDR: 0.0.0.0
+  BASE_NODE_METRICS_PORT: {{ .Values.service.port.consensus.metrics | quote }}
+  METRICS_PORT: {{ .Values.service.port.execution.metrics | quote }}
+
+  # Pruning
+  # RETH_PRUNING_ARGS: "--prune.senderrecovery.distance=302400 --prune.transactionlookup.distance=302400 --prune.receipts.distance=302400 --prune.accounthistory.distance=302400 --prune.storagehistory.distance=302400 --prune.bodies.distance=302400"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "base-daemon.fullname" . }}-scripts
+  labels:
+    {{- include "base-daemon.labels" . | nindent 4 }}
 data:
   init.sh: |
     #!/bin/sh
 
-    # create the authentication key
     set -euo pipefail
-    apk add openssl
-    openssl rand -hex 32 | tr -d "\n" > /root/jwt.hex
 
-  probe.sh: |
-    #!/bin/sh
+    DATA_DIR="/data"
 
-    FILE=/root/.probe_last_height
-    SYNCING=$(geth --datadir /root/.ethereum/base-mainnet attach --exec eth.syncing) || exit 1
-    HEIGHT=$(geth --datadir /root/.ethereum/base-mainnet attach --exec eth.blockNumber) || exit 1
-
-    # first time we are syncing from scratch
-    if [ "$HEIGHT" = "0" ] || [ "$SYNCING" != "false" ]; then
+    if [ -d "$DATA_DIR/db" ]; then
+      echo "Data directory exists, skipping snapshot download"
       exit 0
     fi
 
-    if [ ! -f "$FILE" ]; then
-      echo "$HEIGHT" >$FILE
-      echo "Not getting new blocks"
+    if [ -z "${SNAPSHOT_URL:-}" ]; then
+      echo "No snapshot URL configured, will sync from scratch"
+      exit 0
+    fi
+
+    echo "Installing dependencies..."
+    apk add --no-cache aria2 curl zstd
+
+    cd "$DATA_DIR"
+
+    EXISTING_SNAPSHOT=$(find "$DATA_DIR" -maxdepth 1 -name '*.zst' -print -quit)
+    if [ -n "$EXISTING_SNAPSHOT" ]; then
+      SNAPSHOT_FILE=$(basename "$EXISTING_SNAPSHOT")
+      echo "Resuming existing download: $SNAPSHOT_FILE"
+    else
+      echo "Fetching latest snapshot info..."
+      SNAPSHOT_FILE=$(curl -sf "$SNAPSHOT_URL/latest")
+      if [ -z "$SNAPSHOT_FILE" ]; then
+        echo "ERROR: Failed to get latest snapshot filename"
+        exit 1
+      fi
+      echo "Starting download: $SNAPSHOT_FILE"
+    fi
+
+    aria2c \
+      --continue=true \
+      --split=16 \
+      --max-connection-per-server=16 \
+      --min-split-size=100M \
+      --file-allocation=none \
+      --out="$SNAPSHOT_FILE" \
+      "$SNAPSHOT_URL/$SNAPSHOT_FILE"
+
+    echo "Extracting snapshot..."
+    zstd -cd "$SNAPSHOT_FILE" | tar -xf - -C "$DATA_DIR" --strip-components=3 --no-same-owner
+
+    if [ ! -d "$DATA_DIR/db" ]; then
+      echo "ERROR: Extraction failed — /data/db not found"
       exit 1
     fi
 
-    OLD=$(cat $FILE)
-    echo "$HEIGHT" >$FILE
-    if [ "$OLD" = "$HEIGHT" ]; then
-      echo "Not getting new blocks"
-      exit 1
-    fi
-    exit 0
+    echo "Cleaning up..."
+    rm -f "$SNAPSHOT_FILE"
+
+    echo "Done"
+
+  probe.sh: |
+    #!/bin/bash
+
+    set -euo pipefail
+    IFS=$'\n\t'
+
+    log() { printf "[%s] [%s] %s\n" "$(date '+%Y-%m-%d %H:%M:%S')" "$COMPONENT" "$*" >&2; }
+
+    eth_rpc() {
+      local method="$1" params="${2:-[]}"
+      curl -sf --max-time 5 -X POST -H "Content-Type: application/json" \
+        -d "{\"jsonrpc\":\"2.0\",\"method\":\"$method\",\"params\":$params,\"id\":1}" \
+        "$EXECUTION_RPC"
+    }
+
+    get_block_number() {
+      local response block_hex
+      if ! response=$(eth_rpc "eth_blockNumber"); then
+        log "ERROR: Failed to get block number"
+        return 1
+      fi
+      block_hex=$(echo "$response" | sed -n 's/.*"result":"\(0x[0-9a-fA-F]*\)".*/\1/p')
+      if [[ -z "$block_hex" ]]; then
+        log "ERROR: Invalid block number response"
+        return 1
+      fi
+      echo "$((block_hex))"
+    }
+
+    is_syncing() {
+      local response
+      if ! response=$(eth_rpc "eth_syncing"); then
+        log "ERROR: Failed to get sync status"
+        return 1
+      fi
+      echo "$response" | grep -qv '"result":false'
+    }
+
+    check_progress() {
+      local block="$1" last_block last_time now elapsed
+      if [[ ! -f "$STATE_FILE" ]]; then
+        echo "$block $(date +%s)" > "$STATE_FILE"
+        log "INFO: Initial state recorded at block $block"
+        return 0
+      fi
+      { IFS=' ' read -r last_block last_time < "$STATE_FILE"; } 2>/dev/null || true
+      if [[ ! "$last_block" =~ ^[0-9]+$ ]] || [[ ! "$last_time" =~ ^[0-9]+$ ]]; then
+        log "WARN: Corrupt state file, resetting"
+        echo "$block $(date +%s)" > "$STATE_FILE"
+        return 0
+      fi
+      now=$(date +%s)
+      elapsed=$((now - last_time))
+      if [[ $block -eq $last_block ]] && [[ $elapsed -gt $STALE_THRESHOLD ]]; then
+        log "ERROR: Stale – block $block unchanged for ${elapsed}s"
+        return 1
+      fi
+      echo "$block $now" > "$STATE_FILE"
+      log "INFO: Block $block (last check: ${elapsed}s ago)"
+      return 0
+    }
+
+    check_block_age() {
+      local response block_time_hex block_time now age
+      if ! response=$(eth_rpc "eth_getBlockByNumber" '["latest",false]'); then
+        log "ERROR: Failed to get latest block"
+        return 1
+      fi
+      block_time_hex=$(echo "$response" | sed -n 's/.*"timestamp":"\(0x[0-9a-fA-F]*\)".*/\1/p')
+      if [[ -z "$block_time_hex" ]]; then
+        log "ERROR: Invalid block response"
+        return 1
+      fi
+      block_time=$((block_time_hex))
+      now=$(date +%s)
+      age=$((now - block_time))
+      if [[ $age -gt $MAX_BLOCK_AGE ]]; then
+        log "ERROR: Block too old – ${age}s (max: ${MAX_BLOCK_AGE}s)"
+        return 1
+      fi
+      log "INFO: Block age ${age}s"
+      return 0
+    }
+
+    get_op_sync_status() {
+      curl -sf --max-time 5 -X POST -H "Content-Type: application/json" \
+        -d '{"jsonrpc":"2.0","method":"optimism_syncStatus","params":[],"id":1}' \
+        "$CONSENSUS_RPC"
+    }
+
+    check_op_responsive() {
+      local response unsafe_l2
+      if ! response=$(get_op_sync_status); then
+        log "ERROR: consensus is not responding"
+        return 1
+      fi
+      unsafe_l2=$(echo "$response" | sed 's/.*"unsafe_l2":{//' | grep -o '"number":[0-9]*' | head -1 | cut -d: -f2)
+      if [[ -z "$unsafe_l2" ]]; then
+        log "ERROR: Invalid sync status response"
+        return 1
+      fi
+      log "INFO: consensus responsive at L2 block $unsafe_l2"
+      return 0
+    }
+
+    check_chain_tip() {
+      local response unsafe_time now age
+      if ! response=$(get_op_sync_status); then
+        log "ERROR: consensus is not responding"
+        return 1
+      fi
+      unsafe_time=$(echo "$response" | sed 's/.*"unsafe_l2":{//' | grep -o '"timestamp":[0-9]*' | head -1 | cut -d: -f2)
+      if [[ -z "$unsafe_time" ]] || [[ "$unsafe_time" -eq 0 ]]; then
+        log "ERROR: No unsafe L2 block timestamp"
+        return 1
+      fi
+      now=$(date +%s)
+      age=$((now - unsafe_time))
+      if [[ $age -gt $MAX_UNSAFE_AGE ]]; then
+        log "ERROR: Unsafe block too old – ${age}s (max: ${MAX_UNSAFE_AGE}s)"
+        return 1
+      fi
+      log "INFO: Unsafe block age ${age}s"
+      return 0
+    }
+
+    probe_consensus() {
+      COMPONENT="consensus"
+      check_op_responsive
+    }
+
+    probe_consensus_ready() {
+      COMPONENT="consensus"
+      check_chain_tip
+    }
+
+    probe_execution() {
+      COMPONENT="execution"
+      local block
+      if ! block=$(get_block_number); then
+        return 1
+      fi
+      if [[ $block -eq 0 ]]; then
+        log "INFO: Block 0 – initial sync starting"
+        return 0
+      fi
+      if is_syncing; then
+        log "INFO: Node is syncing at block $block"
+        return 0
+      fi
+      check_progress "$block"
+    }
+
+    probe_execution_ready() {
+      COMPONENT="execution"
+      if is_syncing; then
+        log "INFO: Node is still syncing"
+        return 1
+      fi
+      check_block_age
+    }
+
+    probe_all() {
+      probe_consensus && probe_consensus_ready && probe_execution && probe_execution_ready
+    }
+
+    readonly EXECUTION_RPC="http://localhost:{{ .Values.service.port.execution.rpc }}"
+    readonly CONSENSUS_RPC="http://localhost:{{ .Values.service.port.consensus.rpc }}"
+    readonly STATE_FILE="/data/.probe_state"
+    readonly STALE_THRESHOLD=60
+    readonly MAX_BLOCK_AGE=60
+    readonly MAX_UNSAFE_AGE=30 # 2s blocktime
+
+    main() {
+      case "${1:-all}" in
+        all)              probe_all ;;
+        consensus)        probe_consensus ;;
+        consensus-ready)  probe_consensus_ready ;;
+        execution)        probe_execution ;;
+        execution-ready)  probe_execution_ready ;;
+        *)
+          log "ERROR: Usage: $0 [all|consensus|consensus-ready|execution|execution-ready]"
+          exit 1
+          ;;
+      esac
+    }
+
+    main "$@"

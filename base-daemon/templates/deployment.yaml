@@ -1,138 +1,196 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ .Chart.Name }}
+  name: {{ include "base-daemon.fullname" . }}
+  labels:
+    {{- include "base-daemon.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.replicaCount }}
   strategy:
     type: Recreate
   selector:
     matchLabels:
-      app.kubernetes.io/name: {{ .Chart.Name }}
+      {{- include "base-daemon.selectorLabels" . | nindent 6 }}
   template:
     metadata:
       labels:
-        network-policy: {{ .Chart.Name }}
-        app.kubernetes.io/name: {{ .Chart.Name }}
+        network-policy: external-egress-only
+        network-policy/l1-access: "true"
+        {{- include "base-daemon.labels" . | nindent 8 }}
     spec:
       automountServiceAccountToken: false
       serviceAccountName: default
-    {{- with .Values.imagePullSecrets }}
+      {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
-    {{- end }}
+      {{- end }}
+      {{- with .Values.podSecurityContext }}
       securityContext:
-        {{- toYaml .Values.podSecurityContext | nindent 8 }}
-
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      terminationGracePeriodSeconds: 60
       initContainers:
-        - name: {{ .Chart.Name }}-init
+        - name: init
           image: alpine:{{ .Values.global.images.alpine.tag }}@sha256:{{ .Values.global.images.alpine.hash }}
           imagePullPolicy: IfNotPresent
-          volumeMounts:
-            - name: data
-              mountPath: /root
-            - name: scripts
-              mountPath: /scripts
           command:
             - /scripts/init.sh
-
-      terminationGracePeriodSeconds: 300 # give time for graceful shutdown
-      containers:
-        - name: {{ .Chart.Name }}-execution
-          image: {{ .Values.image.execution.name }}:{{ .Values.image.execution.tag }}@sha256:{{ .Values.image.execution.hash }}
-          imagePullPolicy: IfNotPresent
-          command:
-            - geth
-            - --http
-            - --http.addr=0.0.0.0
-            - --http.port=8545
-            - --http.api=eth,net,engine,web3,personal,txpool,debug
-            - --http.corsdomain=*
-            - --http.vhosts=*
-            - --authrpc.vhosts=localhost
-            - --authrpc.jwtsecret=/root/jwt.hex
-            - --rollup.sequencerhttp=https://mainnet-sequencer.base.org
-            - --rollup.disabletxpoolgossip=true
-            - --op-network=base-mainnet
-            - --ws
+          env:
+            - name: SNAPSHOT_URL
+              value: {{ .Values.snapshotUrl | quote }}
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 2
+              memory: 1Gi
           volumeMounts:
             - name: scripts
               mountPath: /scripts
             - name: data
-              mountPath: /root
+              mountPath: /data
+      containers:
+        - name: {{ .Chart.Name }}-consensus
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYamlPretty . | nindent 12 }}
+          {{- end }}
+          image: {{ .Values.image.name }}:{{ .Values.image.tag | default .Chart.AppVersion }}@sha256:{{ .Values.image.hash }}
+          imagePullPolicy: IfNotPresent
+          command:
+            - ./consensus-entrypoint
+          envFrom:
+            - configMapRef:
+                name: {{ include "base-daemon.fullname" . }}-env
           env:
-            # Note: in the reference deployment the same .env file is
-            #   mapped in to both execution and beacon processes.
-            {{- range $key, $value := .Values.env.shared }}
-            - name: {{ $key }}
-              value: {{ $value | quote }}
-            {{- end }}
+            {{- include "base-daemon.env" . | nindent 12 }}
           ports:
-            - name: rpc
-              containerPort: 8545
-              protocol: TCP
+            - name: cons-p2p
+              containerPort: {{ .Values.service.port.consensus.p2p }}
+            - name: cons-p2p-udp
+              containerPort: {{ .Values.service.port.consensus.p2p }}
+              protocol: UDP
+            - name: cons-rpc
+              containerPort: {{ .Values.service.port.consensus.rpc }}
+            - name: cons-metrics
+              containerPort: {{ .Values.service.port.consensus.metrics }}
           startupProbe:
             failureThreshold: 600
             periodSeconds: 10
             timeoutSeconds: 10
             exec:
-              command:
-                - /scripts/probe.sh
+              command: [/scripts/probe.sh, consensus]
           livenessProbe:
-            failureThreshold: 60
-            timeoutSeconds: 10
+            failureThreshold: 12
             periodSeconds: 10
-            exec:
-              command:
-                - /scripts/probe.sh
-          readinessProbe:
             timeoutSeconds: 10
             exec:
-              command:
-                - sh
-                - -c
-                - test "$(geth --datadir /root/.ethereum/base-mainnet attach --exec 'eth.syncing == false && net.listening')" == "true"
+              command: [/scripts/probe.sh, consensus]
+          readinessProbe:
+            failureThreshold: 3
+            periodSeconds: 10
+            timeoutSeconds: 10
+            exec:
+              command: [/scripts/probe.sh, consensus-ready]
+          {{- with .Values.resources }}
           resources:
-            {{- toYaml .Values.resources.execution | nindent 12 }}
+            {{- toYaml .consensus | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+            - name: data
+              mountPath: /data
 
-        - name: {{ .Chart.Name }}-beacon
-          image: {{ .Values.image.beacon.name }}:{{ .Values.image.beacon.tag }}@sha256:{{ .Values.image.beacon.hash }}
+        - name: {{ .Chart.Name }}-execution
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYamlPretty . | nindent 12 }}
+          {{- end }}
+          image: {{ .Values.image.name }}:{{ .Values.image.tag | default .Chart.AppVersion }}@sha256:{{ .Values.image.hash }}
           imagePullPolicy: IfNotPresent
           command:
-            - op-node
+            - ./execution-entrypoint
+          envFrom:
+            - configMapRef:
+                name: {{ include "base-daemon.fullname" . }}-env
           env:
-            {{- range $key, $value := .Values.env.shared }}
-            - name: {{ $key }}
-              value: {{ $value | quote }}
-            {{- end }}
+            {{- include "base-daemon.env" . | nindent 12 }}
           ports:
-            - name: beacon
-              containerPort: 3500
-              protocol: TCP
-          volumeMounts:
-            - name: data
-              mountPath: /root
+            - name: exec-p2p
+              containerPort: {{ .Values.service.port.execution.p2p }}
+            - name: exec-p2p-udp
+              containerPort: {{ .Values.service.port.execution.p2p }}
+              protocol: UDP
+            - name: exec-rpc
+              containerPort: {{ .Values.service.port.execution.rpc }}
+            - name: exec-ws
+              containerPort: {{ .Values.service.port.execution.ws }}
+            - name: exec-metrics
+              containerPort: {{ .Values.service.port.execution.metrics }}
+          startupProbe:
+            failureThreshold: 600
+            periodSeconds: 10
+            timeoutSeconds: 10
+            exec:
+              command: [/scripts/probe.sh, execution]
+          livenessProbe:
+            failureThreshold: 12
+            periodSeconds: 10
+            timeoutSeconds: 10
+            exec:
+              command: [/scripts/probe.sh, execution]
+          readinessProbe:
+            failureThreshold: 3
+            periodSeconds: 10
+            timeoutSeconds: 10
+            exec:
+              command: [/scripts/probe.sh, execution-ready]
+          {{- with .Values.resources }}
           resources:
-            {{- toYaml .Values.resources.beacon | nindent 12 }}
-
+            {{- toYaml .execution | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+            - name: data
+              mountPath: /data
+            {{- if .Values.ramDisk.enabled }}
+            - name: ram-disk
+              mountPath: /data/etl-tmp
+            {{- end }}
       volumes:
-        - name: data
-          persistentVolumeClaim:
-            claimName: {{ .Chart.Name }}
         - name: scripts
           configMap:
-            name: {{ .Chart.Name }}
-            defaultMode: 0777
-
-    {{- with .Values.nodeSelector }}
+            name: {{ include "base-daemon.fullname" . }}-scripts
+            defaultMode: 493 # 0755
+        - name: data
+          {{- if and .Values.persistence.enabled (not .Values.persistence.hostPath) }}
+          persistentVolumeClaim:
+            claimName: {{ if .Values.persistence.existingClaim }}{{ .Values.persistence.existingClaim }}{{- else }}{{ template "base-daemon.fullname" . }}{{- end }}
+          {{- else if and .Values.persistence.enabled .Values.persistence.hostPath }}
+          hostPath:
+            path: {{ .Values.persistence.hostPath }}
+            type: DirectoryOrCreate
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- if .Values.ramDisk.enabled }}
+        - name: ram-disk
+          emptyDir:
+            medium: Memory
+            sizeLimit: {{ .Values.ramDisk.size }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
-    {{- end }}
-    {{- with .Values.affinity }}
+      {{- end }}
+      {{- with .Values.affinity }}
       affinity:
         {{- toYaml . | nindent 8 }}
-    {{- end }}
-    {{- with .Values.tolerations }}
+      {{- end }}
+      {{- with .Values.tolerations }}
       tolerations:
         {{- toYaml . | nindent 8 }}
-    {{- end }}
+      {{- end }}
