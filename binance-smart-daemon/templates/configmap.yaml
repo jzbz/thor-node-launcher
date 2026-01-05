@@ -16,6 +16,7 @@ data:
     args+=('--datadir=data')
     args+=('--config=config/config.toml')
     args+=('--history.transactions=90000')
+    args+=('--history.logs=345600')
     args+=('--syncmode=full')
     args+=('--tries-verify-mode=none')
 
