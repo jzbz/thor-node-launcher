@@ -1,3 +1,5 @@
+replicaCount: 1
+
 image:
   execution:
     name: us-docker.pkg.dev/oplabs-tools-artifacts/images/op-geth
