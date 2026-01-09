@@ -58,7 +58,7 @@ if [ "$SERVICE" = "bifrost" ]; then
       ],
       "volumes": [{"name": "data", "persistentVolumeClaim": {"claimName": "$SERVICE"}}]
     }
-  }"
+  }
 EOF
   )
 else
