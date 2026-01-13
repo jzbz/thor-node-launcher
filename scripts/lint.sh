@@ -34,7 +34,7 @@ EOF
 
 command -v kubeconform &>/dev/null || go install github.com/yannh/kubeconform/cmd/kubeconform@v0.6.7
 
-for NET in stagenet mainnet; do
+for NET in mainnet stagenet chainnet; do
   check_charts "$NET"
 done
 
@@ -54,6 +54,6 @@ find . -type f -name 'Chart.yaml' -printf '%h\n' |
   done
 
 # Check thornode-stack with the various net configs.
-for NET in stagenet mainnet; do
+for NET in mainnet stagenet chainnet; do
   helm lint --values thornode-stack/"$NET".yaml thornode-stack/
 done

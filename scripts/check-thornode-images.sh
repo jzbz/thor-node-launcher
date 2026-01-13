@@ -114,3 +114,4 @@ check() {
 
 check thornode-stack/mainnet.yaml mainnet
 check thornode-stack/stagenet.yaml stagenet
+check thornode-stack/chainnet.yaml chainnet

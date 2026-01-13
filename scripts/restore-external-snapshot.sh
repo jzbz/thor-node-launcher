@@ -26,6 +26,9 @@ case "${NET}" in
   "stagenet")
     PROVIDER="https://stagenet-snapshots.ninerealms.com"
     ;;
+  "chainnet")
+    PROVIDER="https://chainnet-snapshots.thorchain.network"
+    ;;
   *)
     die "Unsupported network: ${NET}"
     ;;

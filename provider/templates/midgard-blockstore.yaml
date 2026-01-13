@@ -63,6 +63,8 @@ data:
       }
     }
   {{- end }}
+  {{- if (eq "chainnet" .Values.net) }}
+  {{- end }}
 
   dump.sh: |
     #!/bin/bash

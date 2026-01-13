@@ -17,3 +17,8 @@ update_blockstore_hashes \
 update_blockstore_hashes \
   midgard/templates/configmap-blockstore-stagenet.yaml \
   https://stagenet-snapshots.ninerealms.com/snapshots/midgard-blockstore/hashes
+
+# update chainnet midgard hashes
+update_blockstore_hashes \
+  midgard/templates/configmap-blockstore-chainnet.yaml \
+  https://chainnet-snapshots.thorchain.network/snapshots/midgard-blockstore/hashes

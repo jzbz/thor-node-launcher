@@ -77,6 +77,8 @@ RPC Port
     {{ .Values.service.port.mainnet.rpc}}
 {{- else if eq (include "gateway.net" .) "stagenet" -}}
     {{ .Values.service.port.stagenet.rpc}}
+{{- else if eq (include "gateway.net" .) "chainnet" -}}
+    {{ .Values.service.port.chainnet.rpc}}
 {{- else -}}
     {{ .Values.service.port.mainnet.rpc}}
 {{- end -}}
@@ -90,6 +92,8 @@ GRPC Port
     {{ .Values.service.port.mainnet.grpc}}
 {{- else if eq (include "gateway.net" .) "stagenet" -}}
     {{ .Values.service.port.stagenet.grpc}}
+{{- else if eq (include "gateway.net" .) "chainnet" -}}
+    {{ .Values.service.port.chainnet.grpc}}
 {{- else -}}
     {{ .Values.service.port.mainnet.grpc}}
 {{- end -}}
@@ -103,6 +107,8 @@ P2P Port
     {{ .Values.service.port.mainnet.p2p}}
 {{- else if eq (include "gateway.net" .) "stagenet" -}}
     {{ .Values.service.port.stagenet.p2p}}
+{{- else if eq (include "gateway.net" .) "chainnet" -}}
+    {{ .Values.service.port.chainnet.p2p}}
 {{- else -}}
     {{ .Values.service.port.mainnet.p2p}}
 {{- end -}}

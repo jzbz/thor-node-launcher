@@ -41,13 +41,13 @@ confirm() {
 
 get_node_net() {
   if [ "$NET" != "" ]; then
-    if [ "$NET" != "mainnet" ] && [ "$NET" != "stagenet" ]; then
-      die "Error NET variable=$NET. NET variable should be either 'mainnet' or 'stagenet'."
+    if [[ ! $NET =~ ^(mainnet|stagenet|chainnet)$ ]]; then
+      die "Error NET variable=$NET. NET variable should be either 'mainnet', 'stagenet', or 'chainnet'."
     fi
     return
   fi
   echo "=> Select net"
-  menu mainnet mainnet stagenet
+  menu mainnet stagenet chainnet
   NET=$MENU_SELECTED
   echo
 }
@@ -68,6 +68,9 @@ get_node_name() {
       ;;
     "stagenet")
       NAME=thornode-stagenet
+      ;;
+    "chainnet")
+      NAME=thornode-chainnet
       ;;
   esac
   read -r -p "=> Enter THORNode name [$NAME]: " name
@@ -434,8 +437,7 @@ display_status() {
 
 deploy_genesis() {
   local args
-  [ "$NET" = "mainnet" ] && args="--set global.passwordSecret=thornode-password"
-  [ "$NET" = "stagenet" ] && args="--set global.passwordSecret=thornode-password"
+  [[ $NET =~ ^(mainnet|stagenet|chainnet)$ ]] && args="--set global.passwordSecret=thornode-password"
   helm diff upgrade -C 3 --install "$NAME" ./thornode-stack -n "$NAME" \
     $args $EXTRA_ARGS \
     --set global.mnemonicSecret=thornode-mnemonic \
@@ -456,8 +458,7 @@ deploy_genesis() {
 
 deploy_validator() {
   local args
-  [ "$NET" = "mainnet" ] && args="--set global.passwordSecret=thornode-password"
-  [ "$NET" = "stagenet" ] && args="--set global.passwordSecret=thornode-password"
+  [[ $NET =~ ^(mainnet|stagenet|chainnet)$ ]] && args="--set global.passwordSecret=thornode-password"
   helm diff upgrade -C 3 --install "$NAME" ./thornode-stack -n "$NAME" \
     $args $EXTRA_ARGS \
     --set global.mnemonicSecret=thornode-mnemonic \

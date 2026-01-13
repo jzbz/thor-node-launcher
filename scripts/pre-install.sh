@@ -11,6 +11,9 @@ case $NET in
   stagenet)
     EXTRA_ARGS="-f ./thornode-stack/stagenet.yaml $EXTRA_ARGS"
     ;;
+  chainnet)
+    EXTRA_ARGS="-f ./thornode-stack/chainnet.yaml $EXTRA_ARGS"
+    ;;
 esac
 
 DEFAULT_STORAGE_CLASS=$(kubectl get storageclass -o=jsonpath='{.items[?(@.metadata.annotations.storageclass\.kubernetes\.io/is-default-class=="true")].metadata.name}')

@@ -1,0 +1,8 @@
+{{- if eq "chainnet" .Values.net }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "midgard.fullname" . }}-blockstore-config
+data:
+  thorchain-blockstore-hashes: |
+{{- end }}

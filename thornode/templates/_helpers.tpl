@@ -110,6 +110,8 @@ RPC Port
     {{ .Values.service.port.mainnet.rpc}}
 {{- else if eq (include "thornode.net" .) "stagenet" -}}
     {{ .Values.service.port.stagenet.rpc}}
+{{- else if eq (include "thornode.net" .) "chainnet" -}}
+    {{ .Values.service.port.chainnet.rpc}}
 {{- else -}}
     {{ .Values.service.port.mainnet.rpc}}
 {{- end -}}
@@ -123,6 +125,8 @@ GRPC Port
     {{ .Values.service.port.mainnet.grpc}}
 {{- else if eq (include "thornode.net" .) "stagenet" -}}
     {{ .Values.service.port.stagenet.grpc}}
+{{- else if eq (include "thornode.net" .) "chainnet" -}}
+    {{ .Values.service.port.chainnet.grpc}}
 {{- else -}}
     {{ .Values.service.port.mainnet.grpc}}
 {{- end -}}
@@ -134,6 +138,8 @@ Enshrined Bifrost Port
 {{- define "thornode.ebifrost" -}}
 {{- if eq (include "thornode.net" .) "stagenet" -}}
     {{ .Values.service.port.stagenet.ebifrost}}
+{{- else if eq (include "thornode.net" .) "chainnet" -}}
+    {{ .Values.service.port.chainnet.ebifrost}}
 {{- else -}}
     {{ .Values.service.port.mainnet.ebifrost}}
 {{- end -}}
@@ -147,6 +153,8 @@ P2P Port
     {{ .Values.service.port.mainnet.p2p}}
 {{- else if eq (include "thornode.net" .) "stagenet" -}}
     {{ .Values.service.port.stagenet.p2p}}
+{{- else if eq (include "thornode.net" .) "chainnet" -}}
+    {{ .Values.service.port.chainnet.p2p}}
 {{- else -}}
     {{ .Values.service.port.mainnet.p2p}}
 {{- end -}}
@@ -160,6 +168,8 @@ chain id
     {{ .Values.chainID.mainnet}}
 {{- else if eq (include "thornode.net" .) "stagenet" -}}
     {{ .Values.chainID.stagenet}}
+{{- else if eq (include "thornode.net" .) "chainnet" -}}
+    {{ .Values.chainID.chainnet}}
 {{- else -}}
     {{ .Values.chainID.mainnet}}
 {{- end -}}
@@ -240,6 +250,8 @@ Thor daemon
     {{ .Values.bifrost.thorDaemon.mainnet }}
 {{- else if eq (include "bifrost.net" .) "stagenet" -}}
     {{ .Values.bifrost.thorDaemon.stagenet }}
+{{- else if eq (include "bifrost.net" .) "chainnet" -}}
+    {{ .Values.bifrost.thorDaemon.chainnet }}
 {{- else -}}
     {{ .Values.bifrost.thorDaemon.mainnet }}
 {{- end -}}
@@ -251,6 +263,8 @@ Thor ebifrost
 {{- define "bifrost.thorEBifrost" -}}
 {{- if eq (include "bifrost.net" .) "stagenet" -}}
     {{ .Values.bifrost.thorEBifrost.stagenet }}
+{{- else if eq (include "bifrost.net" .) "chainnet" -}}
+    {{ .Values.bifrost.thorEBifrost.chainnet }}
 {{- else -}}
     {{ .Values.bifrost.thorEBifrost.mainnet }}
 {{- end -}}
@@ -264,6 +278,8 @@ Bitcoin
     {{ .Values.bifrost.bitcoinDaemon.mainnet }}
 {{- else if eq (include "bifrost.net" .) "stagenet" -}}
     {{ .Values.bifrost.bitcoinDaemon.stagenet }}
+{{- else if eq (include "bifrost.net" .) "chainnet" -}}
+    {{ .Values.bifrost.bitcoinDaemon.chainnet }}
 {{- else -}}
     {{ .Values.bifrost.bitcoinDaemon.mainnet }}
 {{- end -}}
@@ -277,6 +293,8 @@ Bitcoin Cash
     {{ .Values.bifrost.bitcoinCashDaemon.mainnet }}
 {{- else if eq (include "bifrost.net" .) "stagenet" -}}
     {{ .Values.bifrost.bitcoinCashDaemon.stagenet }}
+{{- else if eq (include "bifrost.net" .) "chainnet" -}}
+    {{ .Values.bifrost.bitcoinCashDaemon.chainnet }}
 {{- else -}}
     {{ .Values.bifrost.bitcoinCashDaemon.mainnet }}
 {{- end -}}
@@ -290,6 +308,8 @@ Litecoin
     {{ .Values.bifrost.litecoinDaemon.mainnet }}
 {{- else if eq (include "bifrost.net" .) "stagenet" -}}
     {{ .Values.bifrost.litecoinDaemon.stagenet }}
+{{- else if eq (include "bifrost.net" .) "chainnet" -}}
+    {{ .Values.bifrost.litecoinDaemon.chainnet }}
 {{- else -}}
     {{ .Values.bifrost.litecoinDaemon.mainnet }}
 {{- end -}}
@@ -303,6 +323,8 @@ Dogecoin
     {{ .Values.bifrost.dogecoinDaemon.mainnet }}
 {{- else if eq (include "bifrost.net" .) "stagenet" -}}
     {{ .Values.bifrost.dogecoinDaemon.stagenet }}
+{{- else if eq (include "bifrost.net" .) "chainnet" -}}
+    {{ .Values.bifrost.dogecoinDaemon.chainnet }}
 {{- else -}}
     {{ .Values.bifrost.dogecoinDaemon.mainnet }}
 {{- end -}}
@@ -350,6 +372,8 @@ chainID
     {{ .Values.chainID.mainnet }}
 {{- else if eq (include "bifrost.net" .) "stagenet" -}}
     {{ .Values.chainID.stagenet }}
+{{- else if eq (include "bifrost.net" .) "chainnet" -}}
+    {{ .Values.chainID.chainnet }}
 {{- else -}}
     {{ .Values.chainID.mainnet }}
 {{- end -}}

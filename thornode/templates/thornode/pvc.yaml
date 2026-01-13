@@ -12,6 +12,8 @@ spec:
     requests:
       {{- if eq (include "thornode.net" .) "stagenet" }}
       storage: {{ .Values.persistence.size.stagenet | quote }}
+      {{- else if eq (include "thornode.net" .) "chainet" }}
+      storage: {{ .Values.persistence.size.chainet | quote }}
       {{- else }}
       storage: {{ .Values.persistence.size.mainnet | quote }}
       {{- end }}

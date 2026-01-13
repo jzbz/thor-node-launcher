@@ -82,6 +82,8 @@ Thor daemon
     {{ .Values.thorDaemon.mainnet }}
 {{- else if eq (include "midgard.net" .) "stagenet" -}}
     {{ .Values.thorDaemon.stagenet }}
+{{- else if eq (include "midgard.net" .) "chainnet" -}}
+    {{ .Values.thorDaemon.chainnet }}
 {{- else -}}
     {{ .Values.thorDaemon.mainnet }}
 {{- end -}}

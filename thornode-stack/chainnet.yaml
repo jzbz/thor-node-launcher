@@ -1,0 +1,57 @@
+thornode:
+  versions:
+    - height: 0
+      image: registry.gitlab.com/thorchain/thornode:chainnet-3.14.0@sha256:5460231751b84ca614f3ca99c14b00025f2aa8c912a575d23414405cb7a58410
+      containers:
+        bifrost: registry.gitlab.com/thorchain/thornode:chainnet-3.14.0@sha256:5460231751b84ca614f3ca99c14b00025f2aa8c912a575d23414405cb7a58410
+
+midgard:
+  net: chainnet
+  genesis:
+    remote: ""
+  blockstore:
+    remote: https://chainnet-snapshots.thorchain.network/snapshots/midgard-blockstore/
+    size: 20Gi
+  env:
+    MIDGARD_GENESIS_LOCAL: ""
+    MIDGARD_GENESIS_INITIAL_BLOCK_HEIGHT: ""
+    MIDGARD_GENESIS_INITIAL_BLOCK_HASH: ""
+
+bitcoin-daemon:
+  enabled: true
+
+litecoin-daemon:
+  enabled: true
+
+bitcoin-cash-daemon:
+  enabled: true
+
+ethereum-daemon:
+  enabled: true
+
+dogecoin-daemon:
+  enabled: true
+
+gaia-daemon:
+  enabled: true
+
+avalanche-daemon:
+  enabled: true
+
+binance-smart-daemon:
+  enabled: true
+
+base-daemon:
+  enabled: true
+
+xrp-daemon:
+  enabled: true
+
+cardano-daemon:
+  enabled: true
+
+tron-daemon:
+  enabled: true
+
+ton-daemon:
+  enabled: true

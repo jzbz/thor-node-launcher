@@ -31,6 +31,7 @@ debug: false
 chainID:
   mainnet: thorchain-1
   stagenet: thorchain-stagenet-2
+  chainnet: thorchain-chainnet-1
 
 replicaCount: 1
 
@@ -50,12 +51,17 @@ service:
   type: ClusterIP
   port:
     api: 1317
+    mainnet:
+      p2p: 27146
+      rpc: 27147
+      grpc: 9090
+      ebifrost: 50051
     stagenet:
       p2p: 27146
       rpc: 27147
       grpc: 9090
       ebifrost: 50051
-    mainnet:
+    chainnet:
       p2p: 27146
       rpc: 27147
       grpc: 9090
@@ -64,8 +70,9 @@ service:
 persistence:
   enabled: true
   size:
-    stagenet: 100Gi
     mainnet: 1.5Ti
+    stagenet: 100Gi
+    chainnet: 100Gi
   accessMode: ReadWriteOnce
   # existingClaim: your-pvc
   # storageClass: "-"
@@ -194,39 +201,47 @@ bifrost:
   chainID:
     mainnet: thorchain-1
     stagenet: thorchain-stagenet-2
+    chainnet: thorchain-chainnet-1
 
   thorDaemon:
     mainnet: thornode:27147
     stagenet: thornode:27147
+    chainnet: thornode:27147
 
   thorEBifrost:
     mainnet: thornode:50051
     stagenet: thornode:50051
+    chainnet: thornode:50051
 
   bitcoinDaemon:
     enabled: true
     mainnet: bitcoin-daemon:8332
     stagenet: bitcoin-daemon:8332
+    chainnet: bitcoin-daemon:8332
 
   litecoinDaemon:
     enabled: true
     mainnet: litecoin-daemon:9332
     stagenet: litecoin-daemon:9332
+    chainnet: litecoin-daemon:9332
 
   bitcoinCashDaemon:
     enabled: true
     mainnet: bitcoin-cash-daemon:8332
     stagenet: bitcoin-cash-daemon:8332
+    chainnet: bitcoin-cash-daemon:8332
 
   dogecoinDaemon:
     enabled: true
     mainnet: dogecoin-daemon:22555
     stagenet: dogecoin-daemon:22555
+    chainnet: dogecoin-daemon:22555
 
   ethereumDaemon:
     enabled: true
     mainnet: http://ethereum-daemon:8545
     stagenet: http://ethereum-daemon:8545
+    chainnet: http://ethereum-daemon:8545
 
   gaiaDaemon:
     enabled: true
@@ -238,11 +253,16 @@ bifrost:
       rpc: http://gaia-daemon:26657
       grpc: gaia-daemon:9090
       grpcTLS: false
+    chainnet:
+      rpc: http://gaia-daemon:26657
+      grpc: gaia-daemon:9090
+      grpcTLS: false
 
   avaxDaemon:
     enabled: true
     mainnet: http://avalanche-daemon:9650/ext/bc/C/rpc
     stagenet: http://avalanche-daemon:9650/ext/bc/C/rpc
+    chainnet: http://avalanche-daemon:9650/ext/bc/C/rpc
 
   replicaCount: 1
 
@@ -257,6 +277,7 @@ bifrost:
     size:
       mainnet: 50Gi
       stagenet: 10Gi
+      chainnet: 10Gi
     accessMode: ReadWriteOnce
     # existingClaim: your-pvc
     # storageClass: "-"

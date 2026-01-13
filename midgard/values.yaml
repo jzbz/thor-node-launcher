@@ -6,6 +6,7 @@ thorApi: thornode:1317
 thorDaemon:
   mainnet: thornode:27147
   stagenet: thornode:27147
+  chainnet: thornode:27147
 
 postgres:
   port: 5432
@@ -52,8 +53,9 @@ fullnameOverride: ""
 persistence:
   enabled: true
   size:
-    stagenet: 100Gi
     mainnet: 750Gi
+    stagenet: 100Gi
+    chainnet: 100Gi
   accessMode: ReadWriteOnce
   # storageClass: "-"
 

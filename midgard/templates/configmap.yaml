@@ -61,6 +61,8 @@ data:
             "earliest_block_height": 12501
           }
   {{- end }}
+  {{- if eq "chainnet" .Values.net }}
+  {{- end }}
         ]
       },
       "timescale": {

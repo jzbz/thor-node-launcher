@@ -12,6 +12,8 @@ spec:
     requests:
       {{- if eq (include "bifrost.net" .) "stagenet" }}
       storage: {{ .Values.bifrost.persistence.size.stagenet | quote }}
+      {{- else if eq (include "bifrost.net" .) "chainnet" }}
+      storage: {{ .Values.bifrost.persistence.size.chainnet | quote }}
       {{- else }}
       storage: {{ .Values.bifrost.persistence.size.mainnet | quote }}
       {{- end }}

@@ -80,6 +80,8 @@ spec:
             mountPath: /resources/hashes/thorchain
             {{- else if eq "stagenet" .Values.net }}
             mountPath: /resources/hashes/thorchain-stagenet-1
+            {{- else if eq "chainnet" .Values.net }}
+            mountPath: /resources/hashes/thorchain-chainnet-1
             {{- end }}
             subPath: thorchain-blockstore-hashes
           - name: blockstore
@@ -275,6 +277,8 @@ spec:
           storage: {{ .Values.persistence.size.mainnet | quote }}
           {{- else if eq (include "midgard.net" .) "stagenet" }}
           storage: {{ .Values.persistence.size.stagenet | quote }}
+          {{- else if eq (include "midgard.net" .) "chainnet" }}
+          storage: {{ .Values.persistence.size.chainnet | quote }}
           {{- else }}
           storage: {{ .Values.persistence.size.mainnet | quote }}
           {{- end }}
