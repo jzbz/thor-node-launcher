@@ -3093,7 +3093,7 @@ grafana:
                 },
                 "targets": [
                   {
-                    "expr": "{container=\"thornode\"} |~ \"(?i)$search_text\" ",
+                    "expr": "{container=\"node\", pod=~\"thornode.*\"} |~ \"(?i)$search_text\" ",
                     "refId": "A"
                   }
                 ],
