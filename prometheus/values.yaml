@@ -240,7 +240,7 @@ grafana:
                 "type": "row"
               },
               {
-                "content": "<img width=\"160px\" src=\"https://thorchain.org/assets/img/thorchain-white-text.svg\" />",
+                "content": "<img width=\"160px\" src=\"https://raw.githubusercontent.com/thorchain/Resources/7ebc57fe89ed319d505e49046164d64d4fb3b5a9/logos/svg/Thorchain_logo_white_text.svg\" />",
                 "datasource": "Prometheus",
                 "fieldConfig": {
                   "defaults": {
