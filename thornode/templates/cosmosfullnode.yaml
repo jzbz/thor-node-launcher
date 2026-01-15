@@ -38,7 +38,7 @@ spec:
     {{- end }}
 
     initContainers:
-    - name: init-external-ip
+    - name: ip-init # Avoids cosmos-operator busybox default
       image: alpine/k8s:{{ .Values.global.images.alpineK8s.tag }}@sha256:{{ .Values.global.images.alpineK8s.hash }}
       imagePullPolicy: IfNotPresent
       {{- if .Values.global.gateway.enabled }}
@@ -50,6 +50,13 @@ spec:
       - name: scripts
         mountPath: /scripts
       {{- include "thornode.rootSecurityContext" . | nindent 6 }}
+
+    - name: data-init
+      {{- include "thornode.canonicalBusybox" . | nindent 6 }}
+      command: ['mkdir', '-p', '/home/operator/cosmos/.thornode/data']
+      volumeMounts:
+      - name: vol-chain-home
+        mountPath: /home/operator/cosmos
 
     # Disable cosmos-operator config-overlay feature for now.
     - name: genesis-init
