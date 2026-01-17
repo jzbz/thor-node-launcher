@@ -109,10 +109,7 @@ kubectl exec -n "${NAME}" -it restore-external-thornode -- sh -c "mkdir /root/.t
 echo "removing snapshot..."
 kubectl exec -n "${NAME}" -it restore-external-thornode -- rm -rf "/root/${HEIGHT}.tar.gz"
 
-echo "=> ${boldgreen}Proceeding to clean up recovery pod and restart thornode${reset}"
-confirm
-
-echo "cleaning up recover pod"
+echo "cleaning up recover pod..."
 kubectl -n "${NAME}" delete pod/restore-external-thornode
 
 # start thornode
