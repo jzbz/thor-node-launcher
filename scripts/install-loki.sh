@@ -27,15 +27,20 @@ kubectl wait --for=condition=Ready --all pods -n loki-system --timeout=5m
 echo
 
 ########################################################################################
-# Promtail
+# Alloy
 ########################################################################################
 
 if helm -n loki-system status promtail >/dev/null 2>&1; then
-  helm diff -C 3 upgrade promtail grafana/promtail --install -n loki-system -f ./promtail/values.yaml
+  echo "=> Migrating from Promtail to Alloy..."
+  helm uninstall promtail -n loki-system --wait
+fi
+
+if helm -n loki-system status alloy >/dev/null 2>&1; then
+  helm diff -C 3 upgrade alloy grafana/alloy --install -n loki-system -f ./alloy/values.yaml
   confirm
 fi
 
-echo "=> Installing Promtail"
-helm upgrade promtail grafana/promtail --install -n loki-system --wait -f ./promtail/values.yaml
+echo "=> Installing Alloy"
+helm upgrade alloy grafana/alloy --install -n loki-system --wait -f ./alloy/values.yaml
 echo Waiting for services to be ready...
 kubectl wait --for=condition=Ready --all pods -n loki-system --timeout=5m
