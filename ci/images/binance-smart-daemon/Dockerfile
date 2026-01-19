@@ -10,7 +10,8 @@ RUN TAG="v$(sed 's/-.*//' /version)" && \
   useradd --create-home bsc && \
   wget --progress=dot:giga "https://github.com/bnb-chain/bsc/releases/download/$TAG/geth_linux" && \
   wget --progress=dot:giga "https://github.com/bnb-chain/bsc/releases/download/$TAG/mainnet.zip" && \
-  unzip mainnet.zip -d config && \
+  unzip mainnet.zip && \
+  mv mainnet config && \
   rm mainnet.zip && \
   sed -i '/\[Node\.LogConfig\]/,$ d' config/config.toml && \
   sed -i '/HTTPHost/c\HTTPHost = "0.0.0.0"' config/config.toml && \
