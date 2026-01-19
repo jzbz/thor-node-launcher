@@ -47,7 +47,7 @@ get_node_net() {
     return
   fi
   echo "=> Select net"
-  menu mainnet stagenet chainnet
+  menu mainnet mainnet stagenet chainnet
   NET=$MENU_SELECTED
   echo
 }
