@@ -6,8 +6,8 @@ replicaCount: 1
 
 image:
   name: registry.gitlab.com/thorchain/devops/node-launcher
-  tag: "bitcoin-cash-daemon-28.0.1"
-  hash: "dd6112d8c336ad64440ffa2702cc8d367a8f23cd5800487eecc1e0d5bd640d6a"
+  tag: "bitcoin-cash-daemon-29.0.0"
+  hash: "b8b58790c0d0edf0a9e3f8d1f7425aedb040a49d81224207d1785d6bc6806d54"
 
 imagePullSecrets: []
 nameOverride: ""
