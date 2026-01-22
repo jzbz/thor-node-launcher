@@ -53,7 +53,7 @@ spec:
 
     - name: data-init
       {{- include "thornode.canonicalBusybox" . | nindent 6 }}
-      command: ['mkdir', '-p', '/home/operator/cosmos/.thornode/data']
+      command: ['sh', '-c', 'mkdir -p /home/operator/cosmos/.thornode/data || true']
       volumeMounts:
       - name: vol-chain-home
         mountPath: /home/operator/cosmos
