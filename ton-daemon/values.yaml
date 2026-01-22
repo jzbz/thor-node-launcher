@@ -27,26 +27,20 @@ podSecurityContext: {}
 securityContext: {}
 
 hostNetwork: false
+hostPort:
+  p2p: false
+  console: false
+  lite: false
 
 service:
-  public:
-    enabled: true
-    type: NodePort # Or LoadBalancer
-    expose:
-      p2p:
-        enabled: true
-        port: 30001
-      console:
-        enabled: false
-        port: 30002
-      lite:
-        enabled: false
-        port: 30003
-
+  type: NodePort # Or LoadBalancer
   port:
     p2p: 30001
     console: 30002
     lite: 30003
+  expose:
+    console: false
+    lite: false
 
 ingress:
   enabled: false

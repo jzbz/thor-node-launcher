@@ -13,47 +13,6 @@ data:
 
     log() { printf "[%s] %s\n" "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >&2; }
 
-    get_external_ip() {
-      local services=(
-        api.ipify.org
-        checkip.amazonaws.com
-        icanhazip.com
-        ident.me
-        ifconfig.me
-        ipecho.net/plain
-        wgetip.com
-        whatismyip.akamai.com
-      )
-
-      local shuffled_services attempted_services=()
-      mapfile -t shuffled_services < <(printf "%s\n" "${services[@]}" | shuf)
-
-      for service in "${shuffled_services[@]}"; do
-        attempted_services+=("$service")
-        if ip=$(curl -4 -s --max-time 3 "https://$service"); then
-          log "INFO: Reported external IP via $service: $ip"
-          echo "$ip"
-          return 0
-        fi
-        log "WARN: Failed to get IP from $service"
-      done
-      log "ERROR: Could not determine external IP from any service (tried: ${attempted_services[*]})"
-      return 1
-    }
-
-    check_ip() {
-      if [[ -z "$PUBLIC_IP" ]]; then
-        log "ERROR: PUBLIC_IP not set"
-        return 1
-      fi
-      if [[ "$EXTERNAL_IP" != "$PUBLIC_IP" ]]; then
-        log "ERROR: External IP mismatch – reported: $EXTERNAL_IP, expected: $PUBLIC_IP"
-        return 1
-      fi
-      log "INFO: External IP matches supplied PUBLIC_IP: $PUBLIC_IP"
-      return 0
-    }
-
     check_console() {
       if ! timeout 5 validator-engine-console -k client -p server.pub -a "localhost:$CONSOLE_PORT" -c "getconfig" > /dev/null 2>&1; then
         log "ERROR: Node console is not responding"
@@ -74,13 +33,9 @@ data:
 
     log "INFO: Running probe on {{ include "ton-daemon.fullname" . }}"
 
-    EXTERNAL_IP="$(get_external_ip)"
-    readonly EXTERNAL_IP
-    readonly PUBLIC_IP="${PUBLIC_IP:-}"
     readonly CONSOLE_PORT={{ .Values.service.port.console }}
     readonly LITE_PORT={{ .Values.service.port.lite }}
 
-    check_ip
     check_console
     check_lite
 

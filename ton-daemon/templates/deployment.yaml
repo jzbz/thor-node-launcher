@@ -41,13 +41,7 @@ spec:
           imagePullPolicy: IfNotPresent
           env:
             - name: PUBLIC_IP
-              {{- if .Values.publicIp }}
               value: {{ .Values.publicIp }}
-              {{- else }}
-              valueFrom:
-                fieldRef:
-                  fieldPath: {{ include "ton-daemon.ip" . }}
-              {{- end }}
             - name: GLOBAL_CONFIG_URL
               value: {{ .Values.globalConfigUrl }}
             - name: DUMP_URL
@@ -71,11 +65,20 @@ spec:
           ports:
             - name: p2p
               containerPort: {{ .Values.service.port.p2p }}
+              {{- if and .Values.hostPort.p2p (not .Values.hostNetwork) (eq .Values.service.type "NodePort") }}
+              hostPort: {{ .Values.service.port.p2p }}
+              {{- end }}
               protocol: UDP
             - name: console
               containerPort: {{ .Values.service.port.console }}
+              {{- if and .Values.hostPort.console (not .Values.hostNetwork) (eq .Values.service.type "NodePort") }}
+              hostPort: {{ .Values.service.port.console }}
+              {{- end }}
             - name: lite
               containerPort: {{ .Values.service.port.lite }}
+              {{- if and .Values.hostPort.lite (not .Values.hostNetwork) (eq .Values.service.type "NodePort") }}
+              hostPort: {{ .Values.service.port.lite }}
+              {{- end }}
           startupProbe:
             failureThreshold: 1800
             periodSeconds: 10

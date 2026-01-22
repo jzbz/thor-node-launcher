@@ -50,15 +50,3 @@ app.kubernetes.io/name: {{ include "ton-daemon.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
-{{/*
-Automatic IP assignment
-*/}}
-{{- define "ton-daemon.ip" -}}
-    {{- $ip := "status.podIP" -}}
-    {{- if .Values.hostNetwork -}}
-    {{- else if and .Values.service.public.enabled (eq .Values.service.public.type "LoadBalancer") -}}
-    {{- else if and .Values.service.public.enabled (eq .Values.service.public.type "NodePort") -}}
-        {{- $ip = "status.hostIP" -}}
-    {{- end }}
-    {{- $ip -}}
-{{- end }}
