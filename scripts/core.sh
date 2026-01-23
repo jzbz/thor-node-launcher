@@ -103,17 +103,19 @@ get_discord_message() {
 }
 
 get_mimir_key() {
-  [ "$MIMIR_KEY" != "" ] && unset MIMIR_KEY
-  read -r -p "=> Enter THORNode Mimir key: " mimir_key
-  MIMIR_KEY=${mimir_key:-$MIMIR_KEY}
-  echo
+  if [ -z "$MIMIR_KEY" ]; then
+    read -r -p "=> Enter THORNode Mimir key: " mimir_key
+    MIMIR_KEY=${mimir_key}
+    echo
+  fi
 }
 
 get_mimir_value() {
-  [ "$MIMIR_VALUE" != "" ] && unset MIMIR_VALUE
-  read -r -p "=> Enter THORNode Mimir value: " mimir_value
-  MIMIR_VALUE=${mimir_value:-$MIMIR_VALUE}
-  echo
+  if [ -z "$MIMIR_VALUE" ]; then
+    read -r -p "=> Enter THORNode Mimir value: " mimir_value
+    MIMIR_VALUE=${mimir_value}
+    echo
+  fi
 }
 
 get_node_address() {
