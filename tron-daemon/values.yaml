@@ -6,8 +6,8 @@ replicaCount: 1
 
 image:
   name: registry.gitlab.com/thorchain/devops/node-launcher
-  tag: tron-daemon-4.8.0.1
-  hash: 7bfa834e9ef640b0f940f2470f52a74d25f3944b6418b5c1ed4965a1c0f82abb
+  tag: tron-daemon-4.8.1
+  hash: 42e27da59e4ed10680d6538bcb153d61ab3a3117519377439bdebe6d1bc8cca2
 
 imagePullSecrets: []
 nameOverride: "tron-daemon"
