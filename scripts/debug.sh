@@ -50,6 +50,9 @@ if [[ ${DBG_TARGET} == "cosmosfullnode" ]]; then
     SPEC_PATH=".spec"
     CONTAINERS=$(jq "${SPEC_PATH}.containers" <<<"${POD}")
   fi
+else
+  # For regular deployments, extract containers from deployment spec
+  CONTAINERS=$(jq "${SPEC_PATH}.containers" <<<"${DEPLOYMENT}")
 fi
 
 # select container in deployment if multiple exist
