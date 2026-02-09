@@ -1,9 +1,9 @@
 thornode:
   versions:
     - height: 0
-      image: registry.gitlab.com/thorchain/thornode:chainnet-3.14.0@sha256:5460231751b84ca614f3ca99c14b00025f2aa8c912a575d23414405cb7a58410
+      image: registry.gitlab.com/thorchain/thornode:chainnet-3.15.0@sha256:35cfdedd48aca2c180511953b1c0aea7d85260fcb397b3033c9569c7fbc3e9da
       containers:
-        bifrost: registry.gitlab.com/thorchain/thornode:chainnet-3.14.0@sha256:5460231751b84ca614f3ca99c14b00025f2aa8c912a575d23414405cb7a58410
+        bifrost: registry.gitlab.com/thorchain/thornode:chainnet-3.15.0@sha256:35cfdedd48aca2c180511953b1c0aea7d85260fcb397b3033c9569c7fbc3e9da
 
 midgard:
   net: chainnet
