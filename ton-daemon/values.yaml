@@ -15,7 +15,7 @@ replicaCount: 1
 
 image:
   name: ghcr.io/ton-blockchain/ton
-  hash: ab2f12f7135b30d122c327a8512824a02630310aeea66b996ede4aac82f1b488
+  hash: 28951df1606f7a86fc7c40aa3db095196d859921badd05944b1095813a299a2f
   tag: ""
   arch: ""
 
