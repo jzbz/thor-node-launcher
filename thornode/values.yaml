@@ -182,7 +182,8 @@ bifrost:
     BIFROST_CHAINS_NOBLE_DISABLED: "true"
 
     # solana chain
-    BIFROST_CHAINS_SOL_DISABLED: "true"
+    BIFROST_CHAINS_SOL_DISABLED: "false"
+    # BIFROST_CHAINS_SOL_RPC_HOST: <enter RPC URL>
 
     # Enshired Oracle
     BIFROST_ORACLE_ENABLED: "true"
