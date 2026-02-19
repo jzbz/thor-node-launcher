@@ -178,12 +178,16 @@ bifrost:
     BIFROST_CHAINS_TRON_API_HOST: http://tron-daemon:8090
     BIFROST_CHAINS_TRON_RPC_HOST: http://tron-daemon:8555/jsonrpc
 
-    # noble chain
-    BIFROST_CHAINS_NOBLE_DISABLED: "true"
-
     # solana chain
     BIFROST_CHAINS_SOL_DISABLED: "false"
     # BIFROST_CHAINS_SOL_RPC_HOST: <enter RPC URL>
+
+    # disabled chains
+    BIFROST_CHAINS_ADA_DISABLED: "true"
+    BIFROST_CHAINS_NOBLE_DISABLED: "true"
+    BIFROST_CHAINS_POL_DISABLED: "true"
+    BIFROST_CHAINS_SUI_DISABLED: "true"
+    BIFROST_CHAINS_ZEC_DISABLED: "true"
 
     # Enshired Oracle
     BIFROST_ORACLE_ENABLED: "true"
