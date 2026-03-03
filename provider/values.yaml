@@ -45,9 +45,9 @@ events:
     # PAGERDUTY_ROUTING_KEY: pagerduty-routing-key
     # NOTIFICATIONS_ACTIVITY_DISCORD: discord-webhook-mainnet-activity
     # NOTIFICATIONS_INFO_DISCORD: discord-webhook-mainnet-info
-    # NOTIFICATIONS_LENDING_DISCORD: discord-webhook-lending-info
     # NOTIFICATIONS_SECURITY_DISCORD: discord-webhook-thorsec
     # NOTIFICATIONS_RESCHEDULES_DISCORD: discord-webhook-mainnet-reschedules
+    # NOTIFICATIONS_FAILED_REFUNDS_DISCORD: discord-webhook-mainnet-activity
 
 # trunk-ignore-all(gitleaks/discord-client-secret): false positives triggered below
 
@@ -69,7 +69,7 @@ thornodeSnapshot:
 
     # state sync pod requires high memory - this increases over the course of the fork
     STATE_SYNC_CPU: "2"
-    STATE_SYNC_MEMORY: "128Gi"
+    STATE_SYNC_MEMORY: "48Gi"
 
     # ignore NoSchedule taints on tolerations (allows special node pool for statesync)
     # STATE_SYNC_TOLERATIONS: "xl"
@@ -84,35 +84,10 @@ thornodeSnapshot:
     # DISCORD_WEBHOOK_MAINNET_INFO: discord-webhook-mainnet-info
 
   # default to mon/thurs schedule
-  schedule: 0 10 * * 1,4
+  schedule: 0 7 * * *
 
   # default to 6 hour timeout
   activeDeadlineSeconds: 21600
-
-publicAlerts:
-  enabled: false
-
-  image:
-    name: registry.gitlab.com/thorchain/devops/node-launcher
-    tag: public-alerts-0.1.0
-    hash: "<tbd>"
-
-  # environment variable overrides for public-alerts config
-  env:
-    # ENDPOINTS_THORNODE_API: https://thornode.ninerealms.com
-
-  # mappings for environment variable to the secret key in the "provider" secret
-  secretEnv:
-    {}
-    # WEBHOOKS_ACTIVITY_DISCORD: discord-webhook-mainnet-activity
-    # WEBHOOKS_INFO_DISCORD: discord-webhook-mainnet-info
-    # WEBHOOKS_UPDATES_DISCORD: discord-webhook-chain-updates
-    # WEBHOOKS_SECURITY_DISCORD: discord-webhook-thorsec
-    # WEBHOOKS_SECURITY_SLACK: slack-webhook-security
-    # WEBHOOKS_SECURITY_PAGERDUTY: pagerduty-webhook-thorsec
-    # WEBHOOKS_ERRORS_SLACK: slack-webhook-public-alert-errors
-  pvc:
-    size: 1Gi
 
 midgardBlockstore:
   enabled: true
