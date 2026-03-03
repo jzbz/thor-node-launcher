@@ -12,14 +12,12 @@ midgard:
 
 thornode:
   env:
-    # TODO: remove after patch in 3.13
-    THOR_API_QUOTE_MAX_LAG: "96h"
     THOR_SEED_NODES_ENDPOINT: "https://stagenet-thornode.ninerealms.com/thorchain/nodes"
   versions:
     - height: 0
-      image: registry.gitlab.com/thorchain/thornode:stagenet-3.12.3@sha256:eea86090c9bea7b0bb2cedf7e8ce6882053e1195618f3b15cac4412de6a67f80
+      image: registry.gitlab.com/thorchain/thornode:stagenet-3.16.0@sha256:61e7939c89db5326a70ac29b828f854160efbafe9b1b1555dd5353fee7ff3e15
       containers:
-        bifrost: registry.gitlab.com/thorchain/thornode:stagenet-3.12.3@sha256:eea86090c9bea7b0bb2cedf7e8ce6882053e1195618f3b15cac4412de6a67f80
+        bifrost: registry.gitlab.com/thorchain/thornode:stagenet-3.16.0@sha256:61e7939c89db5326a70ac29b828f854160efbafe9b1b1555dd5353fee7ff3e15
 
 bitcoin-daemon:
   enabled: true

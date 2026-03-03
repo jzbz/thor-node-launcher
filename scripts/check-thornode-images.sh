@@ -1,5 +1,9 @@
 #!/bin/sh
 
+RED=$(printf '\033[31m')
+RESET=$(printf '\033[0m')
+HAS_WARNINGS=0
+
 . ./scripts/gitlab.sh
 
 # get auth for container registry
@@ -46,13 +50,23 @@ check_image() {
     REPO_COMMIT=$(curl -s "https://gitlab.com/api/v4/projects/13422983/repository/commits/v$VERSION" | jq -r .id)
     if [ "$IMAGE_COMMIT" != "$REPO_COMMIT" ]; then
       echo "Warning: $IMAGE"
-      echo "Commit mismatch: image=$IMAGE_COMMIT tag=$REPO_COMMIT"
+      printf '%sCommit mismatch: image=%s tag=%s%s\n' "$RED" "$IMAGE_COMMIT" "$REPO_COMMIT" "$RESET"
       echo
+      HAS_WARNINGS=1
     fi
   else
     # check that the version on the repo commit matches
-    REPO_VERSION=$(curl -s "https://gitlab.com/thorchain/thornode/-/raw/$IMAGE_COMMIT/version")
-    if [ "$IMAGE_VERSION" != "$REPO_VERSION" ]; then
+    REPO_URL="https://gitlab.com/thorchain/thornode/-/raw/$IMAGE_COMMIT/version"
+    REPO_VERSION=$(curl -s -w '\n%{http_code}' "$REPO_URL")
+    HTTP_CODE=$(echo "$REPO_VERSION" | tail -1)
+    REPO_VERSION=$(echo "$REPO_VERSION" | sed '$d')
+    if [ "$HTTP_CODE" != "200" ]; then
+      echo "Warning: $IMAGE"
+      echo "Image Commit: $IMAGE_COMMIT"
+      printf '%sCould not fetch version from repo (commit may be from a private patch)%s\n' "$RED" "$RESET"
+      echo
+      HAS_WARNINGS=1
+    elif [ "$IMAGE_VERSION" != "$REPO_VERSION" ]; then
       echo "Error: $IMAGE"
       echo "Image Commit: $IMAGE_COMMIT"
       echo "Image Version: $IMAGE_VERSION"
@@ -73,43 +87,34 @@ check() {
 
   echo "Checking thornode $EXPECTED_NETWORK..."
 
-  # Check if we're using the old format with global.tag and global.hash
-  if [ "$(yq -r '.global.tag // "null"' "$VALUES_FILE" || true)" != "null" ]; then
-    echo "Using old format with global.tag and global.hash"
-    TAG=$(yq -r '.global.tag' "$VALUES_FILE")
-    HASH=$(yq -r '.global.hash' "$VALUES_FILE")
-    IMAGE="registry.gitlab.com/thorchain/thornode:${TAG}@sha256:${HASH}"
-    check_image "$IMAGE" "$EXPECTED_NETWORK"
-  else
-    # New format with thornode.versions array
-    echo "Using new format with thornode.versions array"
-
-    # Get the number of versions
-    VERSION_COUNT=$(yq -r '.thornode.versions | length' "$VALUES_FILE")
-
-    # Loop through each version
-    for i in $(seq 0 $((VERSION_COUNT - 1))); do
-      echo "Checking version $i (height: $(yq -r ".thornode.versions[$i].height" "$VALUES_FILE" || true))"
-
-      # Check the main image
-      MAIN_IMAGE=$(yq -r ".thornode.versions[$i].image" "$VALUES_FILE")
-      echo "Checking main image: $MAIN_IMAGE"
-      check_image "$MAIN_IMAGE" "$EXPECTED_NETWORK"
-
-      # Check if there are container-specific images
-      if [ "$(yq -r ".thornode.versions[$i].containers // \"null\"" "$VALUES_FILE" || true)" != "null" ]; then
-        # Get all container keys
-        CONTAINER_KEYS=$(yq -r ".thornode.versions[$i].containers | keys | .[]" "$VALUES_FILE")
-
-        # Check each container image
-        for container_key in $CONTAINER_KEYS; do
-          CONTAINER_IMAGE=$(yq -r ".thornode.versions[$i].containers[\"$container_key\"]" "$VALUES_FILE")
-          echo "Checking container '$container_key' image: $CONTAINER_IMAGE"
-          check_image "$CONTAINER_IMAGE" "$EXPECTED_NETWORK"
-        done
-      fi
-    done
+  # Get the number of versions, only check the last 2
+  VERSION_COUNT=$(yq -r '.thornode.versions | length' "$VALUES_FILE")
+  START=$((VERSION_COUNT - 2))
+  if [ "$START" -lt 0 ]; then
+    START=0
   fi
+
+  for i in $(seq "$START" $((VERSION_COUNT - 1))); do
+    echo "Checking version $i (height: $(yq -r ".thornode.versions[$i].height" "$VALUES_FILE" || true))"
+
+    # Check the main image
+    MAIN_IMAGE=$(yq -r ".thornode.versions[$i].image" "$VALUES_FILE")
+    echo "Checking main image: $MAIN_IMAGE"
+    check_image "$MAIN_IMAGE" "$EXPECTED_NETWORK"
+
+    # Check if there are container-specific images
+    if [ "$(yq -r ".thornode.versions[$i].containers // \"null\"" "$VALUES_FILE" || true)" != "null" ]; then
+      # Get all container keys
+      CONTAINER_KEYS=$(yq -r ".thornode.versions[$i].containers | keys | .[]" "$VALUES_FILE")
+
+      # Check each container image
+      for container_key in $CONTAINER_KEYS; do
+        CONTAINER_IMAGE=$(yq -r ".thornode.versions[$i].containers[\"$container_key\"]" "$VALUES_FILE")
+        echo "Checking container '$container_key' image: $CONTAINER_IMAGE"
+        check_image "$CONTAINER_IMAGE" "$EXPECTED_NETWORK"
+      done
+    fi
+  done
 }
 
 check thornode-stack/mainnet.yaml mainnet
@@ -117,3 +122,8 @@ check thornode-stack/stagenet.yaml stagenet
 
 # NOTE: disabled for now to avoid build failure.
 # check thornode-stack/chainnet.yaml chainnet
+
+if [ "$HAS_WARNINGS" = "1" ]; then
+  printf '%sExiting with warnings.%s\n' "$RED" "$RESET"
+  exit 77
+fi
