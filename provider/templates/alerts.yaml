@@ -1,0 +1,104 @@
+{{- if .Values.alerts.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: alerts
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.alerts.pvc.size }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alerts
+data:
+  common.py: |
+{{ .Files.Get "scripts/common.py" | indent 4 }}
+  chain_updates.py: |
+{{ .Files.Get "scripts/chain_updates.py" | indent 4 }}
+  security_updates.py: |
+{{ .Files.Get "scripts/security_updates.py" | indent 4 }}
+  stuck_outbounds.py: |
+{{ .Files.Get "scripts/stuck_outbounds.py" | indent 4 }}
+  invariants.py: |
+{{ .Files.Get "scripts/invariants.py" | indent 4 }}
+  entrypoint.sh: |
+    #!/bin/sh
+    set -e
+    export PYTHONPATH=/scripts
+
+    {{ if .Values.mesh }}{{ if .Values.mesh.readyEndpoint -}}
+    # wait for mesh to be ready
+    while ! wget -qO- "{{ .Values.mesh.readyEndpoint }}"; do sleep 1; done
+    {{ end }}{{ end -}}
+
+    failed=0
+    for script in chain_updates.py security_updates.py stuck_outbounds.py invariants.py; do
+      echo "--- running $script ---"
+      python /scripts/"$script" || failed=1
+    done
+
+    {{ if .Values.mesh }}{{ if .Values.mesh.quitEndpoint -}}
+    # quit mesh sidecar
+    wget -qO- --post-data= "{{ .Values.mesh.quitEndpoint }}" || true
+    {{ end }}{{ end -}}
+
+    exit $failed
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: alerts
+spec:
+  schedule: {{ .Values.alerts.schedule | quote }}
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          activeDeadlineSeconds: 300
+          containers:
+            - name: alerts
+              image: {{ .Values.alerts.image.name }}:{{ .Values.alerts.image.tag }}@sha256:{{ .Values.alerts.image.hash }}
+              imagePullPolicy: IfNotPresent
+              command: ["/scripts/entrypoint.sh"]
+              env:
+                {{- range $key, $value := .Values.alerts.env }}
+                - name: {{ $key }}
+                  value: {{ $value | quote }}
+                {{- end }}
+                {{- range $key, $value := .Values.alerts.secretEnv }}
+                - name: {{ $key }}
+                  valueFrom:
+                    secretKeyRef:
+                      key: {{ $value | quote }}
+                      name: provider
+                {{- end }}
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                - name: data
+                  mountPath: /data
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 200m
+                  memory: 128Mi
+          volumes:
+            - name: scripts
+              configMap:
+                name: alerts
+                defaultMode: 0755
+            - name: data
+              persistentVolumeClaim:
+                claimName: alerts
+{{- end }}

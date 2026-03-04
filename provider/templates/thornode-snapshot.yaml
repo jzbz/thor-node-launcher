@@ -26,6 +26,16 @@ spec:
                 {{- end }}
                 - name: MINIO_IMAGE
                   value: {{ .Values.minio.image.name }}:{{ .Values.minio.image.tag }}@sha256:{{ .Values.minio.image.hash }}
+                {{- if .Values.mesh }}
+                {{- if .Values.mesh.readyEndpoint }}
+                - name: READY_ENDPOINT
+                  value: {{ .Values.mesh.readyEndpoint | quote }}
+                {{- end }}
+                {{- if .Values.mesh.quitEndpoint }}
+                - name: QUIT_ENDPOINT
+                  value: {{ .Values.mesh.quitEndpoint | quote }}
+                {{- end }}
+                {{- end }}
                 {{- range $key, $value := .Values.thornodeSnapshot.secretEnv }}
                 - name: {{ $key }}
                   valueFrom:

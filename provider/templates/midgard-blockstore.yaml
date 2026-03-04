@@ -70,12 +70,12 @@ data:
     #!/bin/bash
     set -euo pipefail
 
-    {{ if .Values.midgardBlockstore.readyEndpoint }}
+    {{ if .Values.mesh }}{{ if .Values.mesh.readyEndpoint }}
     # wait for mesh to be ready
-    while ! wget -qO- "{{ .Values.midgardBlockstore.readyEndpoint }}";
+    while ! wget -qO- "{{ .Values.mesh.readyEndpoint }}";
       do sleep 1;
     done
-    {{- end }}
+    {{- end }}{{- end }}
 
     # mark dump as complete
     trap "touch /blockstore/dump-complete" EXIT
@@ -106,10 +106,10 @@ data:
     set -euo pipefail
 
     cleanup() {
-      {{- if .Values.midgardBlockstore.quitEndpoint }}
+      {{- if .Values.mesh }}{{- if .Values.mesh.quitEndpoint }}
       # quit mesh container
-      curl -sX POST "{{ .Values.midgardBlockstore.quitEndpoint }}"
-      {{- end }}
+      curl -sX POST "{{ .Values.mesh.quitEndpoint }}"
+      {{- end }}{{- end }}
 
       # clear dump status files
       rm -f /blockstore/dump-*

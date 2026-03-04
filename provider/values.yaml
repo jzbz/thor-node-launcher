@@ -1,5 +1,10 @@
 net: mainnet
 
+# service mesh sidecar endpoints (set these if using a mesh with sidecars)
+# mesh:
+#   readyEndpoint: http://localhost:15000/ready
+#   quitEndpoint: http://localhost:15020/quitquitquit
+
 minio:
   enabled: true
 
@@ -74,10 +79,6 @@ thornodeSnapshot:
     # ignore NoSchedule taints on tolerations (allows special node pool for statesync)
     # STATE_SYNC_TOLERATIONS: "xl"
 
-    # set these for service mesh with sidecars that require manual exit
-    # READY_ENDPOINT: http://localhost:15000/ready
-    # QUIT_ENDPOINT: http://localhost:15020/quitquitquit
-
   # mappings for environment variable to the secret key in the "provider" secret
   secretEnv:
     {}
@@ -107,6 +108,25 @@ midgardBlockstore:
   pvc:
     size: 1Ti
 
-  # set these for service mesh with sidecars that require manual exit
-  # quitEndpoint: http://localhost:15020/quitquitquit
-  # readyEndpoint: http://localhost:15000/ready
+alerts:
+  enabled: true
+
+  image:
+    name: python
+    tag: 3.13-alpine
+    hash: bb1f2fdb1065c85468775c9d680dcd344f6442a2d1181ef7916b60a623f11d40
+
+  schedule: "0 * * * *"
+
+  pvc:
+    size: 100Mi
+
+  env:
+    THORNODE_API: https://thornode.thorchain.liquify.com
+    THORNODE_RPC: https://rpc.thorchain.liquify.com
+
+  # mappings for environment variable to the secret key in the "provider" secret
+  secretEnv:
+    {}
+    # DISCORD_WEBHOOK_CHAIN_UPDATES: discord-webhook-chain-updates
+    # DISCORD_WEBHOOK_THORSEC: discord-webhook-thorsec
