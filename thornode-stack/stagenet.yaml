@@ -15,9 +15,9 @@ thornode:
     THOR_SEED_NODES_ENDPOINT: "https://stagenet-thornode.ninerealms.com/thorchain/nodes"
   versions:
     - height: 0
-      image: registry.gitlab.com/thorchain/thornode:stagenet-3.16.0@sha256:61e7939c89db5326a70ac29b828f854160efbafe9b1b1555dd5353fee7ff3e15
+      image: registry.gitlab.com/thorchain/thornode:stagenet-3.16.1@sha256:6c03ea1f19db9f92ab8e83b41cc733b573d769433257d37810be2da827a8030e
       containers:
-        bifrost: registry.gitlab.com/thorchain/thornode:stagenet-3.16.0@sha256:61e7939c89db5326a70ac29b828f854160efbafe9b1b1555dd5353fee7ff3e15
+        bifrost: registry.gitlab.com/thorchain/thornode:stagenet-3.16.1@sha256:6c03ea1f19db9f92ab8e83b41cc733b573d769433257d37810be2da827a8030e
 
 bitcoin-daemon:
   enabled: true
