@@ -46,7 +46,7 @@ thornode:
     - height: 25215740
       image: registry.gitlab.com/thorchain/thornode:mainnet-3.16.1@sha256:08052244c2b5cc39a6c654c9e2373464c37a4a82688c4f26d50e3fd9029b3344
       containers:
-        bifrost: registry.gitlab.com/thorchain/thornode:mainnet-3.16.1@sha256:08052244c2b5cc39a6c654c9e2373464c37a4a82688c4f26d50e3fd9029b3344
+        bifrost: registry.gitlab.com/thorchain/thornode:mainnet-3.16.2@sha256:46f998c1c25d3cab6e7c4667bea9ec82d13e2e5e22018a3b65a316747e23a1d9
 
 bitcoin-daemon:
   enabled: true
