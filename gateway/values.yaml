@@ -30,6 +30,7 @@ fullnameOverride: ""
 
 service:
   type: LoadBalancer
+  annotations: {}
   port:
     bifrost:
       p2p: 5040

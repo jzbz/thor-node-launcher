@@ -15,6 +15,10 @@ metadata:
     load-balancer.hetzner.cloud/use-private-ip: "true"
     load-balancer.hetzner.cloud/disable-private-ingress: "true"
     load-balancer.hetzner.cloud/type: lb11
+    {{- with .Values.service.annotations }}
+    # Custom
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
 spec:
   type: {{ .Values.service.type }}
   externalTrafficPolicy: Local
