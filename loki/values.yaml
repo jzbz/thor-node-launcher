@@ -26,6 +26,9 @@ loki:
   ruler:
     enable_api: true
 
+lokiCanary:
+  kind: Deployment
+
 minio:
   enabled: true
   persistence:
