@@ -21,7 +21,9 @@ metadata:
     {{- end }}
 spec:
   type: {{ .Values.service.type }}
+  {{- if eq "LoadBalancer" .Values.service.type }}
   externalTrafficPolicy: Local
+  {{- end }}
   ports:
     - port: 80
       targetPort: http

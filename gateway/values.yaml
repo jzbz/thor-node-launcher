@@ -29,7 +29,7 @@ nameOverride: ""
 fullnameOverride: ""
 
 service:
-  type: LoadBalancer
+  type: LoadBalancer # or ClusterIP for internal-only gateway
   annotations: {}
   port:
     bifrost:
