@@ -421,7 +421,7 @@ display_status() {
         # all reminder votes the node is missing
         local missing_votes
         missing_votes=$(thornode_exec curl -s http://localhost:1317/thorchain/mimir/nodes_all |
-          jq -r "$(curl -s https://api.ninerealms.com/thorchain/votes | jq -c) - [.mimirs[] | select(.signer==\"$NODE_ADDRESS\") | .key] | .[]")
+          jq -r "$(curl -s https://gitlab.com/thorchain/devops/node-launcher/-/raw/master/active-mimir-votes.json | jq -c) - [.mimirs[] | select(.signer==\"$NODE_ADDRESS\") | .key] | .[]")
 
         if [ -n "$missing_votes" ]; then
           echo
