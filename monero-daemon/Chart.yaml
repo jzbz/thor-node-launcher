@@ -1,0 +1,7 @@
+apiVersion: v2
+name: monero-daemon
+description: Monero Daemon Component
+type: application
+version: 0.1.0
+
+appVersion: v0.18.5.0

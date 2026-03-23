@@ -58,3 +58,6 @@ ton-daemon:
 
 zcash-daemon:
   enabled: true
+
+monero-daemon:
+  enabled: true

@@ -1,0 +1,162 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "monero-daemon.fullname" . }}
+  labels:
+    {{- include "monero-daemon.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "monero-daemon.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        network-policy: external-egress-only
+        {{- include "monero-daemon.labels" . | nindent 8 }}
+    spec:
+      {{- if .Values.hostNetwork }}
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      {{- end }}
+      automountServiceAccountToken: false
+      serviceAccountName: default
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ .Chart.Name }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          image: {{ .Values.image.name }}:{{ .Values.image.tag | default .Chart.AppVersion }}@sha256:{{ .Values.image.hash }}
+          imagePullPolicy: IfNotPresent
+          args:
+            - --p2p-bind-ip=0.0.0.0
+            - --p2p-bind-port={{ .Values.service.port.p2p }}
+            - --rpc-bind-ip=0.0.0.0
+            - --rpc-bind-port={{ .Values.service.port.rpc }}
+            - --confirm-external-bind
+            - --restricted-rpc
+            - --no-zmq
+            - --enable-dns-blocklist
+            {{- if .Values.pruneBlockchain }}
+            - --prune-blockchain
+            {{- end }}
+          ports:
+            - name: p2p
+              containerPort: {{ .Values.service.port.p2p }}
+            - name: rpc
+              containerPort: {{ .Values.service.port.rpc }}
+          startupProbe:
+            failureThreshold: 1800
+            periodSeconds: 10
+            timeoutSeconds: 5
+            initialDelaySeconds: 10
+            exec:
+              command:
+                - /scripts/ready.sh
+          livenessProbe:
+            failureThreshold: 18
+            periodSeconds: 10
+            timeoutSeconds: 5
+            initialDelaySeconds: 10
+            exec:
+              command:
+                - /scripts/ready.sh
+          readinessProbe:
+            failureThreshold: 6
+            successThreshold: 3
+            periodSeconds: 10
+            timeoutSeconds: 5
+            initialDelaySeconds: 10
+            exec:
+              command:
+                - /scripts/ready.sh
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: /home/monero/.bitmonero
+            - name: scripts
+              mountPath: /scripts
+        {{- if .Values.wallet.enabled }}
+        - name: {{ .Chart.Name }}-wallet
+          image: {{ .Values.wallet.image.name }}:{{ .Values.wallet.image.tag | default .Chart.AppVersion }}@sha256:{{ .Values.wallet.image.hash }}
+          imagePullPolicy: IfNotPresent
+          args:
+            - --daemon-address=127.0.0.1:{{ .Values.service.port.rpc }}
+            - --rpc-bind-port={{ .Values.service.port.wallet }}
+            - --disable-rpc-login
+            - --wallet-dir=/home/monero/wallet
+            {{- with .Values.wallet.extraArgs }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: wallet
+              containerPort: {{ .Values.service.port.wallet }}
+          livenessProbe:
+            failureThreshold: 18
+            periodSeconds: 10
+            timeoutSeconds: 5
+            initialDelaySeconds: 10
+            exec:
+              command:
+                - /scripts/probe-wallet.sh
+          {{- with .Values.wallet.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: wallet
+              mountPath: /home/monero/wallet
+            - name: scripts
+              mountPath: /scripts
+        {{- end }}
+      volumes:
+        - name: scripts
+          configMap:
+            name: {{ include "monero-daemon.fullname" . }}-scripts
+            defaultMode: 493 # 0755
+        - name: data
+          {{- if and .Values.persistence.enabled (not .Values.persistence.hostPath) }}
+          persistentVolumeClaim:
+            claimName: {{ if .Values.persistence.existingClaim }}{{ .Values.persistence.existingClaim }}{{- else }}{{ template "monero-daemon.fullname" . }}{{- end }}
+          {{- else if and .Values.persistence.enabled .Values.persistence.hostPath }}
+          hostPath:
+            path: {{ .Values.persistence.hostPath }}
+            type: DirectoryOrCreate
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- if .Values.wallet.enabled }}
+        - name: wallet
+          {{- if .Values.wallet.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ template "monero-daemon.fullname" . }}-wallet
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

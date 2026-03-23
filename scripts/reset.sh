@@ -4,7 +4,7 @@ source ./scripts/core.sh
 
 get_node_info_short
 echo "=> Select a THORNode service to reset"
-menu midgard midgard midgard-blockstore binance-smart-daemon thornode gaia-daemon ethereum-daemon-execution ethereum-daemon-beacon avalanche-daemon litecoin-daemon bitcoin-daemon base-daemon xrp-daemon cardano-daemon tron-daemon zcash-daemon
+menu midgard midgard midgard-blockstore binance-smart-daemon thornode gaia-daemon ethereum-daemon-execution ethereum-daemon-beacon avalanche-daemon litecoin-daemon bitcoin-daemon base-daemon xrp-daemon cardano-daemon tron-daemon zcash-daemon monero-daemon monero-daemon-wallet
 SERVICE=${MENU_SELECTED}
 
 if node_exists; then
@@ -125,5 +125,18 @@ case ${SERVICE} in
     kubectl wait --for=delete pods -l app.kubernetes.io/name=zcash-daemon -n "${NAME}" --timeout=5m >/dev/null 2>&1 || true
     kubectl run -n "${NAME}" -it reset-zcash --rm --restart=Never --image=busybox --overrides='{"apiVersion": "v1", "spec": {"containers": [{"command": ["sh", "-c", "rm -rf /home/zebra/.cache/zebra/*"], "name": "reset-zcash", "stdin": true, "stdinOnce": true, "tty": true, "image": "busybox", "volumeMounts": [{"mountPath": "/home/zebra/.cache/zebra", "name":"data"}]}], "volumes": [{"name": "data", "persistentVolumeClaim": {"claimName": "zcash-daemon"}}]}}'
     kubectl scale -n "${NAME}" --replicas=1 deploy/zcash-daemon --timeout=5m
+    ;;
+  monero-daemon)
+    kubectl scale -n "${NAME}" --replicas=0 deploy/monero-daemon --timeout=5m
+    kubectl wait --for=delete pods -l app.kubernetes.io/name=monero-daemon -n "${NAME}" --timeout=5m >/dev/null 2>&1 || true
+    kubectl run -n "${NAME}" -it reset-monero --rm --restart=Never --image=busybox --overrides='{"apiVersion": "v1", "spec": {"containers": [{"command": ["sh", "-c", "rm -rf /home/monero/.bitmonero/*"], "name": "reset-monero", "stdin": true, "stdinOnce": true, "tty": true, "image": "busybox", "volumeMounts": [{"mountPath": "/home/monero/.bitmonero", "name":"data"}]}], "volumes": [{"name": "data", "persistentVolumeClaim": {"claimName": "monero-daemon"}}]}}'
+    kubectl scale -n "${NAME}" --replicas=1 deploy/monero-daemon --timeout=5m
+    ;;
+
+  monero-daemon-wallet)
+    kubectl scale -n "${NAME}" --replicas=0 deploy/monero-daemon --timeout=5m
+    kubectl wait --for=delete pods -l app.kubernetes.io/name=monero-daemon -n "${NAME}" --timeout=5m >/dev/null 2>&1 || true
+    kubectl run -n "${NAME}" -it reset-monero-wallet --rm --restart=Never --image=busybox --overrides='{"apiVersion": "v1", "spec": {"containers": [{"command": ["sh", "-c", "rm -rf /home/monero/wallet/*"], "name": "reset-monero-wallet", "stdin": true, "stdinOnce": true, "tty": true, "image": "busybox", "volumeMounts": [{"mountPath": "/home/monero/wallet", "name":"data"}]}], "volumes": [{"name": "data", "persistentVolumeClaim": {"claimName": "monero-daemon-wallet"}}]}}'
+    kubectl scale -n "${NAME}" --replicas=1 deploy/monero-daemon --timeout=5m
     ;;
 esac

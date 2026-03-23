@@ -11,7 +11,7 @@ fi
 get_node_info_short
 if [ "$SERVICE" == "" ]; then
   echo "=> Select a THORNode service to snapshot"
-  menu thornode thornode bifrost midgard binance-smart-daemon bitcoin-daemon bitcoin-cash-daemon dogecoin-daemon ethereum-daemon litecoin-daemon gaia-daemon avalanche-daemon base-daemon xrp-daemon tron-daemon
+  menu thornode thornode bifrost midgard binance-smart-daemon bitcoin-daemon bitcoin-cash-daemon dogecoin-daemon ethereum-daemon litecoin-daemon gaia-daemon avalanche-daemon base-daemon xrp-daemon tron-daemon monero-daemon
   SERVICE=$MENU_SELECTED
 fi
 

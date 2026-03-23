@@ -95,3 +95,8 @@ dependencies:
     repository: file://../zcash-daemon
     version: 0.1.0
     condition: zcash-daemon.enabled
+
+  - name: monero-daemon
+    repository: file://../monero-daemon
+    version: 0.1.0
+    condition: monero-daemon.enabled

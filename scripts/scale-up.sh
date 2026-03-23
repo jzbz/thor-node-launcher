@@ -6,7 +6,7 @@ get_node_info_short
 
 if [[ -z $SERVICE ]]; then
   echo "=> Select service to scale up (or 'all')"
-  menu thornode thornode bifrost all gateway midgard gaia-daemon ethereum-daemon bitcoin-daemon litecoin-daemon bitcoin-cash-daemon dogecoin-daemon avalanche-daemon binance-smart-daemon base-daemon xrp-daemon tron-daemon cardano-daemon zcash-daemon
+  menu thornode thornode bifrost all gateway midgard gaia-daemon ethereum-daemon bitcoin-daemon litecoin-daemon bitcoin-cash-daemon dogecoin-daemon avalanche-daemon binance-smart-daemon base-daemon xrp-daemon tron-daemon cardano-daemon zcash-daemon monero-daemon
   SERVICE=$MENU_SELECTED
   echo
 fi

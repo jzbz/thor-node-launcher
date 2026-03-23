@@ -1,0 +1,62 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "monero-daemon.fullname" . }}-scripts
+  labels:
+    {{- include "monero-daemon.labels" . | nindent 4 }}
+data:
+  probe-wallet.sh: |
+    #!/bin/sh
+
+    curl -sf -X POST http://127.0.0.1:{{ .Values.service.port.wallet }}/json_rpc \
+      -H "Content-Type: application/json" \
+      -d '{"jsonrpc":"2.0","id":"0","method":"get_version"}' > /dev/null
+  ready.sh: |
+    #!/bin/sh
+
+    set -eu
+
+    log() { printf "[%s] %s\n" "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >&2; }
+
+    check_sync() {
+      local info height target_height behind
+      local max_blocks_behind={{ .Values.maxBlocksBehind | default 30 }}
+
+      if ! info=$(curl -s -X POST http://127.0.0.1:{{ .Values.service.port.rpc }}/json_rpc \
+        -H "Content-Type: application/json" \
+        -d '{"jsonrpc":"2.0","id":"0","method":"get_info"}' 2>&1); then
+        log "ERROR: Failed to get node info: $info"
+        return 1
+      fi
+
+      height=$(echo "$info" | sed -n 's/.*"height": *\([0-9]*\).*/\1/p')
+      target_height=$(echo "$info" | sed -n 's/.*"target_height": *\([0-9]*\).*/\1/p')
+
+      if [ -z "$height" ] || [ -z "$target_height" ]; then
+        log "ERROR: Failed to parse height or target_height from response"
+        return 1
+      fi
+
+      # If target_height is 0, node is synced
+      if [ "$target_height" -eq 0 ]; then
+        target_height=$height
+      fi
+
+      behind=$((target_height - height))
+
+      if [ "$behind" -gt "$max_blocks_behind" ]; then
+        log "WARN: Node is syncing: height=$height target_height=$target_height (behind=$behind)"
+        return 1
+      fi
+
+      log "INFO: Node is synced: height=$height target_height=$target_height (behind=$behind)"
+      return 0
+    }
+
+    log "INFO: Running readiness probe on {{ include "monero-daemon.fullname" . }}"
+
+    check_sync
+
+    log "INFO: Readiness probe on {{ include "monero-daemon.fullname" . }} completed successfully"
+
+    exit 0

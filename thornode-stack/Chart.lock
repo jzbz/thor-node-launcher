@@ -53,5 +53,8 @@ dependencies:
 - name: zcash-daemon
   repository: file://../zcash-daemon
   version: 0.1.0
-digest: sha256:d2e852543ff8bd140b812613cabdf3ca907beb5ba04c07e3db7c3e64b497363f
-generated: "2025-11-15T13:53:17.705123+01:00"
+- name: monero-daemon
+  repository: file://../monero-daemon
+  version: 0.1.0
+digest: sha256:967e9234d24086066e3e638009702d91bb36f75a5c2d112b56cbfadff3ce30ca
+generated: "2026-03-23T15:33:54.746243+01:00"
