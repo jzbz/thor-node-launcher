@@ -13,30 +13,31 @@ NAME=daemons TYPE=daemons NET=mainnet make install
 ```yaml
 # point bifrost at shared daemons
 bifrost:
-  bitcoinDaemon:
-    mainnet: bitcoin-daemon.daemons.svc.cluster.local:8332
-  litecoinDaemon:
-    mainnet: litecoin-daemon.daemons.svc.cluster.local:9332
-  bitcoinCashDaemon:
-    mainnet: bitcoin-cash-daemon.daemons.svc.cluster.local:8332
-  dogecoinDaemon:
-    mainnet: dogecoin-daemon.daemons.svc.cluster.local:22555
-  ethereumDaemon:
-    mainnet: http://ethereum-daemon.daemons.svc.cluster.local:8545
-  gaiaDaemon:
-    enabled: true
-    mainnet:
-      rpc: http://gaia-daemon.daemons.svc.cluster.local:26657
-      grpc: gaia-daemon.daemons.svc.cluster.local:9090
-      grpcTLS: false
-  avaxDaemon:
-    mainnet: http://avalanche-daemon.daemons.svc.cluster.local:9650/ext/bc/C/rpc
-
-  # NOTE: This is the new format for overrides. There is plan to update the
-  # config above to follow the new convention after refactoring of the Bifrost
-  # config in the `thornode` repo.
   env:
-    BSC_HOST: http://binance-smart-daemon.daemons.svc.cluster.local:8545
+    # BTC
+    BIFROST_CHAINS_BTC_RPC_HOST: bitcoin-daemon.daemons.svc.cluster.local:8332
+
+    # ETH
+    BIFROST_CHAINS_ETH_RPC_HOST: http://ethereum-daemon.daemons.svc.cluster.local:8545
+
+    # LTC
+    BIFROST_CHAINS_LTC_RPC_HOST: litecoin-daemon.daemons.svc.cluster.local:9332
+
+    # BCH
+    BIFROST_CHAINS_BCH_RPC_HOST: bitcoin-cash-daemon.daemons.svc.cluster.local:8332
+
+    # DOGE
+    BIFROST_CHAINS_DOGE_RPC_HOST: dogecoin-daemon.daemons.svc.cluster.local:22555
+
+    # AVAX
+    BIFROST_CHAINS_AVAX_RPC_HOST: http://avalanche-daemon.daemons.svc.cluster.local:9650/ext/bc/C/rpc
+
+    # GAIA
+    BIFROST_CHAINS_GAIA_RPC_HOST: http://gaia-daemon.daemons.svc.cluster.local:26657
+    BIFROST_CHAINS_GAIA_COSMOS_GRPC_HOST: gaia-daemon.daemons.svc.cluster.local:9090
+    BIFROST_CHAINS_GAIA_COSMOS_GRPC_TLS: "false"
+
+    # BSC
     BIFROST_CHAINS_BSC_RPC_HOST: http://binance-smart-daemon.daemons.svc.cluster.local:8545
     BIFROST_CHAINS_BSC_BLOCK_SCANNER_RPC_HOST: http://binance-smart-daemon.daemons.svc.cluster.local:8545
 

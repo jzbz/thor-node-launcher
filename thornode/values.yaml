@@ -180,42 +180,78 @@ bifrost:
     # config signer.keyverify_disabled via BIFROST_SIGNER_KEYVERIFY_DISABLED.
     BIFROST_SIGNER_KEYVERIFY_DISABLED: "true"
 
+    # Enshired Oracle
+    BIFROST_ORACLE_ENABLED: "true"
+
+    # BTC
+    BIFROST_CHAINS_BTC_DISABLED: "false"
+    BIFROST_CHAINS_BTC_RPC_HOST: bitcoin-daemon:8332
     BIFROST_CHAINS_BTC_SCANNER_LEVELDB_COMPACTION_TABLE_SIZE_MULTIPLIER: "1"
 
-    # binance smart chain
-    BSC_HOST: http://binance-smart-daemon:8545
+    # ETH
+    BIFROST_CHAINS_ETH_DISABLED: "false"
+    BIFROST_CHAINS_ETH_RPC_HOST: http://ethereum-daemon:8545
+
+    # LTC
+    BIFROST_CHAINS_LTC_DISABLED: "false"
+    BIFROST_CHAINS_LTC_RPC_HOST: litecoin-daemon:9332
+
+    # BCH
+    BIFROST_CHAINS_BCH_DISABLED: "false"
+    BIFROST_CHAINS_BCH_RPC_HOST: bitcoin-cash-daemon:8332
+
+    # DOGE
+    BIFROST_CHAINS_DOGE_DISABLED: "false"
+    BIFROST_CHAINS_DOGE_RPC_HOST: dogecoin-daemon:22555
+
+    # AVAX
+    BIFROST_CHAINS_AVAX_DISABLED: "false"
+    BIFROST_CHAINS_AVAX_RPC_HOST: http://avalanche-daemon:9650/ext/bc/C/rpc
+
+    # GAIA
+    BIFROST_CHAINS_GAIA_DISABLED: "false"
+    BIFROST_CHAINS_GAIA_RPC_HOST: http://gaia-daemon:26657
+    BIFROST_CHAINS_GAIA_COSMOS_GRPC_HOST: gaia-daemon:9090
+    BIFROST_CHAINS_GAIA_COSMOS_GRPC_TLS: "false"
+
+    # BSC
     BIFROST_CHAINS_BSC_DISABLED: "false"
     BIFROST_CHAINS_BSC_RPC_HOST: http://binance-smart-daemon:8545
 
-    # base chain
+    # BASE
     BIFROST_CHAINS_BASE_DISABLED: "false"
     # BIFROST_CHAINS_BASE_RPC_HOST: <enter RPC URL>  (example for local daemon: http://base-daemon:8545)
     # BIFROST_CHAINS_BASE_AUTHORIZATION_BEARER: <enter RPC Bearer token if applicable>
     # BIFROST_CHAINS_BASE_USERNAME: <enter RPC username if BasicAuth applicable>
     # BIFROST_CHAINS_BASE_PASSWORD: <enter RPC password if BasicAuth applicable>
 
-    # xrp chain
+    # XRP
     BIFROST_CHAINS_XRP_DISABLED: "false"
     BIFROST_CHAINS_XRP_RPC_HOST: http://xrp-daemon:51234
 
-    # tron chain
+    # TRON
     BIFROST_CHAINS_TRON_DISABLED: "false"
-    BIFROST_CHAINS_TRON_API_HOST: http://tron-daemon:8090
     BIFROST_CHAINS_TRON_RPC_HOST: http://tron-daemon:8555/jsonrpc
+    BIFROST_CHAINS_TRON_API_HOST: http://tron-daemon:8090
 
-    # solana chain
+    # SOL
     BIFROST_CHAINS_SOL_DISABLED: "false"
     # BIFROST_CHAINS_SOL_RPC_HOST: <enter RPC URL>
 
-    # disabled chains
-    BIFROST_CHAINS_ADA_DISABLED: "true"
-    BIFROST_CHAINS_NOBLE_DISABLED: "true"
-    BIFROST_CHAINS_POL_DISABLED: "true"
-    BIFROST_CHAINS_SUI_DISABLED: "true"
+    # ZEC
     BIFROST_CHAINS_ZEC_DISABLED: "true"
 
-    # Enshired Oracle
-    BIFROST_ORACLE_ENABLED: "true"
+    # POL
+    BIFROST_CHAINS_POL_DISABLED: "true"
+
+    # ADA
+    BIFROST_CHAINS_ADA_DISABLED: "true"
+
+    # NOBLE
+    BIFROST_CHAINS_NOBLE_DISABLED: "true"
+
+    # SUI
+    BIFROST_CHAINS_SUI_DISABLED: "true"
 
   # secretEnv allows for setting sensitive custom environment variables in the Bifrost
   # container that are defined in a secret named "bifrost". At the time of writing, this
@@ -242,57 +278,6 @@ bifrost:
     mainnet: thornode:50051
     stagenet: thornode:50051
     chainnet: thornode:50051
-
-  bitcoinDaemon:
-    enabled: true
-    mainnet: bitcoin-daemon:8332
-    stagenet: bitcoin-daemon:8332
-    chainnet: bitcoin-daemon:8332
-
-  litecoinDaemon:
-    enabled: true
-    mainnet: litecoin-daemon:9332
-    stagenet: litecoin-daemon:9332
-    chainnet: litecoin-daemon:9332
-
-  bitcoinCashDaemon:
-    enabled: true
-    mainnet: bitcoin-cash-daemon:8332
-    stagenet: bitcoin-cash-daemon:8332
-    chainnet: bitcoin-cash-daemon:8332
-
-  dogecoinDaemon:
-    enabled: true
-    mainnet: dogecoin-daemon:22555
-    stagenet: dogecoin-daemon:22555
-    chainnet: dogecoin-daemon:22555
-
-  ethereumDaemon:
-    enabled: true
-    mainnet: http://ethereum-daemon:8545
-    stagenet: http://ethereum-daemon:8545
-    chainnet: http://ethereum-daemon:8545
-
-  gaiaDaemon:
-    enabled: true
-    mainnet:
-      rpc: http://gaia-daemon:26657
-      grpc: gaia-daemon:9090
-      grpcTLS: false
-    stagenet:
-      rpc: http://gaia-daemon:26657
-      grpc: gaia-daemon:9090
-      grpcTLS: false
-    chainnet:
-      rpc: http://gaia-daemon:26657
-      grpc: gaia-daemon:9090
-      grpcTLS: false
-
-  avaxDaemon:
-    enabled: true
-    mainnet: http://avalanche-daemon:9650/ext/bc/C/rpc
-    stagenet: http://avalanche-daemon:9650/ext/bc/C/rpc
-    chainnet: http://avalanche-daemon:9650/ext/bc/C/rpc
 
   replicaCount: 1
 
