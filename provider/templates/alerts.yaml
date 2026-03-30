@@ -16,15 +16,15 @@ metadata:
   name: alerts
 data:
   common.py: |
-{{ .Files.Get "scripts/common.py" | indent 4 | regexReplaceAll "(?m)^\\s+$" "" }}
+{{ regexReplaceAll "(?m)^ *$" (.Files.Get "scripts/common.py" | indent 4) "" }}
   chain_updates.py: |
-{{ .Files.Get "scripts/chain_updates.py" | indent 4 | regexReplaceAll "(?m)^\\s+$" "" }}
+{{ regexReplaceAll "(?m)^ *$" (.Files.Get "scripts/chain_updates.py" | indent 4) "" }}
   security_updates.py: |
-{{ .Files.Get "scripts/security_updates.py" | indent 4 | regexReplaceAll "(?m)^\\s+$" "" }}
+{{ regexReplaceAll "(?m)^ *$" (.Files.Get "scripts/security_updates.py" | indent 4) "" }}
   stuck_outbounds.py: |
-{{ .Files.Get "scripts/stuck_outbounds.py" | indent 4 | regexReplaceAll "(?m)^\\s+$" "" }}
+{{ regexReplaceAll "(?m)^ *$" (.Files.Get "scripts/stuck_outbounds.py" | indent 4) "" }}
   invariants.py: |
-{{ .Files.Get "scripts/invariants.py" | indent 4 | regexReplaceAll "(?m)^\\s+$" "" }}
+{{ regexReplaceAll "(?m)^ *$" (.Files.Get "scripts/invariants.py" | indent 4) "" }}
   entrypoint.sh: |
     #!/bin/sh
     set -e
