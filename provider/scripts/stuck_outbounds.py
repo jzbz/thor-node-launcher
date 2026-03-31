@@ -52,7 +52,14 @@ def main():
         if in_hash in seen:
             continue
 
+        # zero hashes are placeholders and will return 400 from the API
+        if not in_hash or all(c == "0" for c in in_hash):
+            continue
+
         details = http_get(f"{THORNODE_API}/thorchain/tx/details/{in_hash}")
+
+        if not details or "finalised_height" not in details:
+            continue
 
         age = height - details["finalised_height"]
         if MIN_ALERT_BLOCK_AGE < age < MAX_ALERT_BLOCK_AGE:
