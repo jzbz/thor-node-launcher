@@ -3,26 +3,6 @@ kind: ConfigMap
 metadata:
   name: {{ include "binance-smart-daemon.fullname" . }}-scripts
 data:
-  entrypoint.sh: |
-    #!/bin/bash
-
-    args=()
-    args+=('--http')
-    args+=('--http.addr=0.0.0.0')
-    args+=('--http.port='"$PORT")
-    args+=('--http.api=eth,net,engine,web3,miner,personal,txpool,debug')
-    args+=('--http.corsdomain=*')
-    args+=('--http.vhosts=*')
-    args+=('--datadir=data')
-    args+=('--config=config/config.toml')
-    args+=('--history.transactions=90000')
-    args+=('--history.logs=345600')
-    args+=('--syncmode=full')
-    args+=('--tries-verify-mode=none')
-
-    echo "${args[@]}"
-    geth "${args[@]}"
-
   init.sh: |
     #!/bin/sh
 

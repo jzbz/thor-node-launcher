@@ -48,11 +48,17 @@ spec:
             {{- toYaml .Values.securityContext | nindent 12 }}
           image: {{ .Values.image.name }}:{{ include "daemon.tag" . }}@sha256:{{ .Values.image.hash }}
           imagePullPolicy: IfNotPresent
-          command:
-            - /scripts/entrypoint.sh
-          env:
-            - name: PORT
-              value: "{{ .Values.service.port }}"
+          args:
+            - --http
+            - --http.addr=0.0.0.0
+            - --http.port={{ .Values.service.port }}
+            - --http.api=eth,net,engine,web3,miner,personal,txpool,debug
+            - --http.corsdomain=*
+            - --http.vhosts=*
+            - --history.transactions=90000
+            - --history.logs=345600
+            - --syncmode=full
+            - --tries-verify-mode=none
           volumeMounts:
             - name: scripts
               mountPath: /scripts
