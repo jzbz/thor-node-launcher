@@ -46,13 +46,12 @@ events:
 
   # mappings for environment variable to the secret key in the "provider" secret
   secretEnv:
-    {}
     # PAGERDUTY_ROUTING_KEY: pagerduty-routing-key
-    # NOTIFICATIONS_ACTIVITY_DISCORD: discord-webhook-mainnet-activity
-    # NOTIFICATIONS_INFO_DISCORD: discord-webhook-mainnet-info
-    # NOTIFICATIONS_SECURITY_DISCORD: discord-webhook-thorsec
-    # NOTIFICATIONS_RESCHEDULES_DISCORD: discord-webhook-mainnet-reschedules
-    # NOTIFICATIONS_FAILED_REFUNDS_DISCORD: discord-webhook-mainnet-activity
+    NOTIFICATIONS_ACTIVITY_DISCORD: discord-webhook-mainnet-activity
+    NOTIFICATIONS_INFO_DISCORD: discord-webhook-mainnet-info
+    NOTIFICATIONS_SECURITY_DISCORD: discord-webhook-thorsec
+    NOTIFICATIONS_RESCHEDULES_DISCORD: discord-webhook-mainnet-reschedules
+    NOTIFICATIONS_FAILED_REFUNDS_DISCORD: discord-webhook-mainnet-activity
 
 # trunk-ignore-all(gitleaks/discord-client-secret): false positives triggered below
 
@@ -127,6 +126,5 @@ alerts:
 
   # mappings for environment variable to the secret key in the "provider" secret
   secretEnv:
-    {}
-    # DISCORD_WEBHOOK_CHAIN_UPDATES: discord-webhook-chain-updates
-    # DISCORD_WEBHOOK_THORSEC: discord-webhook-thorsec
+    DISCORD_WEBHOOK_CHAIN_UPDATES: discord-webhook-chain-updates
+    DISCORD_WEBHOOK_THORSEC: discord-webhook-thorsec
