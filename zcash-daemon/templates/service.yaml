@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "zcash-daemon.fullname" . }}
+  labels:
+    {{- include "zcash-daemon.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    - name: p2p
+      port: {{ .Values.service.port.p2p }}
+      targetPort: p2p
+      {{- if eq .Values.service.type "NodePort" }}
+      nodePort: {{ .Values.service.port.p2p }}
+      {{- end }}
+    - name: rpc
+      port: {{ .Values.service.port.rpc }}
+      targetPort: rpc
+      {{- if eq .Values.service.type "NodePort" }}
+      nodePort: {{ .Values.service.port.rpc }}
+      {{- end }}
+    - name: health
+      port: {{ .Values.service.port.health }}
+      targetPort: health
+      {{- if eq .Values.service.type "NodePort" }}
+      nodePort: {{ .Values.service.port.health }}
+      {{- end }}
+    - name: metrics
+      port: {{ .Values.service.port.metrics }}
+      targetPort: metrics
+      {{- if eq .Values.service.type "NodePort" }}
+      nodePort: {{ .Values.service.port.metrics }}
+      {{- end }}
+  selector:
+    {{- include "zcash-daemon.selectorLabels" . | nindent 4 }}

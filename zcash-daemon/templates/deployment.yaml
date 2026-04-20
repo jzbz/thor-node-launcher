@@ -1,0 +1,121 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "zcash-daemon.fullname" . }}
+  labels:
+    {{- include "zcash-daemon.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "zcash-daemon.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        network-policy: external-egress-only
+        {{- include "zcash-daemon.labels" . | nindent 8 }}
+    spec:
+      {{- if .Values.hostNetwork }}
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      {{- end }}
+      automountServiceAccountToken: false
+      serviceAccountName: default
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ .Chart.Name }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          image: {{ .Values.image.name }}:{{ .Values.image.tag | default .Chart.AppVersion }}@sha256:{{ .Values.image.hash }}
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: ZEBRA_RPC__LISTEN_ADDR
+              value: 0.0.0.0:{{ .Values.service.port.rpc }}
+            - name: ZEBRA_RPC__ENABLE_COOKIE_AUTH
+              value: {{ .Values.rpcEnableCookieAuth | default false | quote }}
+            - name: ZEBRA_HEALTH__LISTEN_ADDR
+              value: 0.0.0.0:{{ .Values.service.port.health }}
+            - name: ZEBRA_HEALTH__MIN_CONNECTED_PEERS
+              value: {{ .Values.healthMinConnectedPeers | default 1 | quote }}
+            - name: ZEBRA_HEALTH__READY_MAX_BLOCKS_BEHIND
+              value: {{ .Values.healthMaxBlocksBehind | default 2 | quote }}
+            - name: ZEBRA_HEALTH__READY_MAX_TIP_AGE
+              value: {{ .Values.healthMaxTipAge | default "300s" }}
+            - name: ZEBRA_METRICS__ENDPOINT_ADDR
+              value: 0.0.0.0:{{ .Values.service.port.metrics }}
+          ports:
+            - name: p2p
+              containerPort: {{ .Values.service.port.p2p }}
+            - name: rpc
+              containerPort: {{ .Values.service.port.rpc }}
+            - name: health
+              containerPort: {{ .Values.service.port.health }}
+            - name: metrics
+              containerPort: {{ .Values.service.port.metrics }}
+          startupProbe:
+            failureThreshold: 1800
+            periodSeconds: 10
+            timeoutSeconds: 5
+            initialDelaySeconds: 10
+            httpGet:
+              path: /ready
+              port: health
+          livenessProbe:
+            failureThreshold: 18
+            periodSeconds: 10
+            timeoutSeconds: 5
+            initialDelaySeconds: 10
+            httpGet:
+              path: /healthy
+              port: health
+          readinessProbe:
+            failureThreshold: 6
+            successThreshold: 3
+            periodSeconds: 10
+            timeoutSeconds: 5
+            initialDelaySeconds: 10
+            httpGet:
+              path: /ready
+              port: health
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: /home/zebra/.cache/zebra
+      volumes:
+        - name: data
+          {{- if and .Values.persistence.enabled (not .Values.persistence.hostPath) }}
+          persistentVolumeClaim:
+            claimName: {{ if .Values.persistence.existingClaim }}{{ .Values.persistence.existingClaim }}{{- else }}{{ template "zcash-daemon.fullname" . }}{{- end }}
+          {{- else if and .Values.persistence.enabled .Values.persistence.hostPath }}
+          hostPath:
+            path: {{ .Values.persistence.hostPath }}
+            type: DirectoryOrCreate
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

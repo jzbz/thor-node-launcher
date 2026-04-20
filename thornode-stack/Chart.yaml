@@ -90,3 +90,8 @@ dependencies:
     repository: file://../ton-daemon
     version: 0.1.0
     condition: ton-daemon.enabled
+
+  - name: zcash-daemon
+    repository: file://../zcash-daemon
+    version: 0.1.0
+    condition: zcash-daemon.enabled

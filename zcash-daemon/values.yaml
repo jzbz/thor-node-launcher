@@ -1,0 +1,67 @@
+# Default values for zcash-daemon.
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+# rpcEnableCookieAuth: false
+# healthMinConnectedPeers : 1
+healthMaxBlocksBehind: 30
+healthMaxTipAge: 2250s
+
+replicaCount: 1
+
+image:
+  name: zfnd/zebra
+  hash: 539dcfffc0667d6c2f23ced40f575fdbd675cb3a20c45a867b94cd99919d5ccb
+  tag: ""
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+podSecurityContext: {}
+securityContext: {}
+
+# hostNetwork: false
+
+service:
+  type: ClusterIP
+  port:
+    p2p: 8233
+    rpc: 8232
+    health: 8080
+    metrics: 9999
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    []
+    # - host: rpc.example.local
+    #   paths:
+    #     - path: /zcash
+    #       pathType: Prefix
+    #       backend:
+    #         service:
+    #           name: rpc
+  tls: []
+
+persistence:
+  enabled: true
+  size: 350Gi
+  accessMode: ReadWriteOnce
+  # storageClass: "-"
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 2Gi
+  limits:
+    cpu: 4
+    memory: 16Gi
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}

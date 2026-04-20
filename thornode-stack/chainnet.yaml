@@ -55,3 +55,6 @@ tron-daemon:
 
 ton-daemon:
   enabled: true
+
+zcash-daemon:
+  enabled: true
