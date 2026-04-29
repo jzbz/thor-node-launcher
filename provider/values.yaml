@@ -66,7 +66,7 @@ thornodeSnapshot:
   # environment variable overrides for thornode-snapshot config
   env:
     # there must be at least 2 used for statesync rpc servers
-    THORNODE_RPC_SERVERS: https://rpc-v1.ninerealms.com:443,https://rpc-v1.ninerealms.com:443
+    THORNODE_RPC_SERVERS: https://gateway.liquify.com/chain/thorchain_rpc,https://gateway.liquify.com/chain/thorchain_rpc
 
     # the PVC size must be at least 2x the current snapshot size
     PVC_SIZE: 300Gi
@@ -101,8 +101,8 @@ midgardBlockstore:
 
   env:
     # these must point at an archive node if the local blockstore is not synced
-    MIDGARD_THORCHAIN_THOR_NODE_URL: https://thornode-v2.ninerealms.com/thorchain
-    MIDGARD_THORCHAIN_TENDERMINT_URL: https://rpc-v2.ninerealms.com/websocket
+    MIDGARD_THORCHAIN_THOR_NODE_URL: https://gateway.liquify.com/chain/thorchain_api/thorchain
+    MIDGARD_THORCHAIN_TENDERMINT_URL: https://gateway.liquify.com/chain/thorchain_rpc/websocket
 
   pvc:
     size: 1Ti

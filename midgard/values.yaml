@@ -17,7 +17,7 @@ postgres:
 net: mainnet
 
 genesis:
-  remote: https://rpc-v1.ninerealms.com/genesis
+  remote: https://gateway.liquify.com/chain/thorchain_v1_rpc/genesis
 
 env:
   MIDGARD_GENESIS_LOCAL: /blockstore/genesis.json

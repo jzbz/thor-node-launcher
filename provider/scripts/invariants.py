@@ -75,7 +75,7 @@ def main():
     if broken:
         lines = ["### Broken Invariants"]
         lines.extend(
-            f"> https://thornode.ninerealms.com/thorchain/invariant/{i}?height={height}"
+            f"> https://gateway.liquify.com/chain/thorchain_api/thorchain/invariant/{i}?height={height}"
             for i in broken
         )
         discord("\n".join(lines), DISCORD_WEBHOOK_THORSEC)

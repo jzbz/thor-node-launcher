@@ -1,6 +1,6 @@
 # Custom Stagenet
 
-Nine Realms presently runs the official `stagenet` used for release verification and ecosystem testing. While it is necessary for Nine Realms to maintain full control over the active validators for operational usage, others may desire to experiment with new chains and features in their own sandbox `stagenet` environments against mainnet chains with real funds.
+Maya presently runs the official `stagenet` used for release verification and ecosystem testing. While it is necessary for Maya to maintain full control over the active validators for operational usage, others may desire to experiment with new chains and features in their own sandbox `stagenet` environments against mainnet chains with real funds.
 
 The process for deploying a custom `stagenet` is straightforward, however this guidance is not a complete step-by-step. Foundational understanding of the network will be required to succeed as different configurations and underlying Kubernetes setups will have their own nuance.
 
@@ -37,9 +37,10 @@ thornode:
     # THOR_SEED_NODES_ENDPOINT: "http://thornode.<genesis-namespace>.svc.cluster.local:1317/thorchain/nodes"
 
     # can re-use existing router contract deployments, or deploy your own new ones
-    ETH_CONTRACT: "0xB11a1735C2e3BCC5FC8c1d147fb64629d3d0caC5"
-    BSC_CONTRACT: "0x00335da4078f696b98ff619616f1c558e57b9e22"
-    AVAX_CONTRACT: "0xd6a6c0b3bb4150a98a379811934e440989209db6"
+    ETH_CONTRACT: "0x0DC6108C9225Ce93Da589B4CE83c104b34693117"
+    BSC_CONTRACT: "0x0DC6108C9225Ce93Da589B4CE83c104b34693117"
+    AVAX_CONTRACT: "0x0DC6108C9225Ce93Da589B4CE83c104b34693117"
+    BASE_CONTRACT: "0x0DC6108C9225Ce93Da589B4CE83c104b34693117"
 
 bifrost:
   chainID:
