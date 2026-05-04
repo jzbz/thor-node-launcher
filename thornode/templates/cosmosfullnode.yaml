@@ -98,6 +98,12 @@ spec:
             mountPath: /home/operator/cosmos
           - name: scripts
             mountPath: /kube-scripts/
+          {{- if default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret }}
+          - name: signer-seed-phrase
+            mountPath: /run/secrets/signer-seed-phrase
+            subPath: signer-seed-phrase
+            readOnly: true
+          {{- end }}
         env:
           - name: HOME
             value: /home/operator/cosmos
@@ -148,6 +154,10 @@ spec:
               secretKeyRef:
                 name: {{ default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret | quote }}
                 key: mnemonic
+          {{- if default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret }}
+          - name: SIGNER_SEED_PHRASE_FILE
+            value: /run/secrets/signer-seed-phrase
+          {{- end }}
           {{- range $key, $value := .Values.env }}
           - name: {{ $key }}
             value: {{ $value | quote }}
@@ -206,6 +216,15 @@ spec:
         configMap:
           name: {{ include "thornode.fullname" . }}-configs
           defaultMode: 0666
+      {{- if default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret }}
+      - name: signer-seed-phrase
+        secret:
+          secretName: {{ default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret }}
+          defaultMode: 0400
+          items:
+            - key: mnemonic
+              path: signer-seed-phrase
+      {{- end }}
     {{- with .Values.nodeSelector }}
     nodeSelector:
       {{- toYaml . | nindent 6 }}
@@ -286,6 +305,12 @@ spec:
             - mountPath: /etc/bifrost
               name: data
               subPath: etc
+            {{- if default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret }}
+            - name: signer-seed-phrase
+              mountPath: /run/secrets/signer-seed-phrase
+              subPath: signer-seed-phrase
+              readOnly: true
+            {{- end }}
           env:
             - name: EXTERNAL_IP
               valueFrom:
@@ -356,6 +381,8 @@ spec:
                 secretKeyRef:
                   name: {{ default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret }}
                   key: mnemonic
+            - name: SIGNER_SEED_PHRASE_FILE
+              value: /run/secrets/signer-seed-phrase
             {{- end }}
             - name: CHAIN_ID
               value: {{ include "bifrost.chainID" . }}
@@ -399,6 +426,15 @@ spec:
           configMap:
             name: {{ include "bifrost.fullname" . }}-scripts
             defaultMode: 0777
+        {{- if default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret }}
+        - name: signer-seed-phrase
+          secret:
+            secretName: {{ default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret }}
+            defaultMode: 0400
+            items:
+              - key: mnemonic
+                path: signer-seed-phrase
+        {{- end }}
       {{- with .Values.bifrost.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
