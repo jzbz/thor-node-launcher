@@ -88,6 +88,7 @@ else
   echo "=> Select snapshot type"
   menu "${SNAP_TYPES[0]}" "${SNAP_TYPES[@]}"
   SNAP_TYPE=${MENU_SELECTED}
+  [[ ${SNAP_TYPE} =~ ^[A-Za-z0-9._-]+$ ]] || die "Invalid snapshot type: ${SNAP_TYPE}"
 
   # get all available snapshots from the API
   echo "=> Fetching available snapshots..."
@@ -109,6 +110,7 @@ else
   # shellcheck disable=SC2068
   menu "${HEIGHTS[0]}" ${HEIGHTS[@]}
   HEIGHT=${MENU_SELECTED}
+  [[ ${HEIGHT} =~ ^[0-9]+$ ]] || die "Invalid block height: ${HEIGHT}"
 
   # look up the file ID for the selected height
   FILE_ID=$(echo "${SNAPSHOTS_JSON}" | jq -r \
@@ -117,6 +119,7 @@ else
   if [[ -z ${FILE_ID} ]]; then
     die "Could not find file ID for height ${HEIGHT}"
   fi
+  [[ ${FILE_ID} =~ ^[A-Za-z0-9_-]+$ ]] || die "Invalid file ID: ${FILE_ID}"
 
   # request signed download URLs
   echo "=> Requesting download URLs..."
@@ -150,6 +153,10 @@ else
   fi
   # trunk-ignore-end(shellcheck/SC2312)
 
+  for url in "${DOWNLOAD_URLS[@]}"; do
+    [[ ${url} =~ ^https:// ]] || die "Invalid download URL (must be HTTPS): ${url}"
+  done
+
   # determine the file extension from the first URL (strip query params)
   FIRST_URL_PATH="${DOWNLOAD_URLS[0]%%\?*}"
   FILE_EXT="${FIRST_URL_PATH##*.}"
@@ -158,7 +165,7 @@ else
     *.tar.gz) FILE_EXT="tar.gz" ;;
     *.tar.zst) FILE_EXT="tar.zst" ;;
     *.tar.lz4) FILE_EXT="tar.lz4" ;;
-    *) ;;
+    *) die "Unsupported file extension: ${FILE_EXT}" ;;
   esac
   SNAP_FILE="${HEIGHT}.${FILE_EXT}"
 fi
@@ -242,18 +249,22 @@ kubectl exec -n "${NAME}" -it restore-external-thornode -- aria2c \
   "${DOWNLOAD_URLS[@]}"
 
 echo "extracting snapshot..."
+# shellcheck disable=SC2016
 case "${FILE_EXT}" in
   tar.zst)
     kubectl exec -n "${NAME}" -it restore-external-thornode -- sh -c \
-      "mkdir -p /root/.thornode; pv \"/root/${SNAP_FILE}\" | zstd -d | tar xf - -C /root/.thornode/"
+      'mkdir -p /root/.thornode && pv "/root/$1" | zstd -d | tar xf - -C /root/.thornode/' \
+      _ "${SNAP_FILE}"
     ;;
   tar.lz4)
     kubectl exec -n "${NAME}" -it restore-external-thornode -- sh -c \
-      "mkdir -p /root/.thornode; pv \"/root/${SNAP_FILE}\" | lz4 -d | tar xf - -C /root/.thornode/"
+      'mkdir -p /root/.thornode && pv "/root/$1" | lz4 -d | tar xf - -C /root/.thornode/' \
+      _ "${SNAP_FILE}"
     ;;
   *)
     kubectl exec -n "${NAME}" -it restore-external-thornode -- sh -c \
-      "mkdir -p /root/.thornode; pv \"/root/${SNAP_FILE}\" | tar xzf - -C /root/.thornode/"
+      'mkdir -p /root/.thornode && pv "/root/$1" | tar xzf - -C /root/.thornode/' \
+      _ "${SNAP_FILE}"
     ;;
 esac
 
