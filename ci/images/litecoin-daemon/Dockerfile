@@ -22,8 +22,8 @@ RUN gpg --no-tty --import davidburkett38-key.pgp
 
 COPY version /version
 RUN VERSION="$(sed 's/-.*//' /version)" && \
-  wget https://download.litecoin.org/litecoin-${VERSION}/litecoin-${VERSION}-x86_64-linux-gnu.tar.gz \
-	&& wget https://download.litecoin.org/litecoin-${VERSION}/SHA256SUMS.asc \
+  wget "https://download.litecoin.org/litecoin-${VERSION}/linux/litecoin-${VERSION}-x86_64-linux-gnu.tar.gz" \
+	&& wget "https://download.litecoin.org/litecoin-${VERSION}/SHA256SUMS.asc" \
 	&& gpg --verify SHA256SUMS.asc \
 	&& grep "litecoin-${VERSION}-x86_64-linux-gnu.tar.gz" SHA256SUMS.asc | sha256sum -c - \
 	&& tar --strip=2 -xzf *.tar.gz -C /usr/local/bin \
