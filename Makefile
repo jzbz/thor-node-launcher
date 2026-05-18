@@ -128,6 +128,12 @@ restart: ## Restart a selected THORNode service
 halt: ## Halt a selected THORNode service
 	@./scripts/halt.sh
 
+scale-down: ## Scale down a service (SERVICE=thornode|bifrost|gaia-daemon|...|all)
+	@./scripts/scale-down.sh
+
+scale-up: ## Scale up a service (SERVICE=thornode|bifrost|gaia-daemon|...|all)
+	@./scripts/scale-up.sh
+
 set-node-keys: ## Send a set-node-keys transaction to your THORNode
 	@./scripts/set-node-keys.sh
 
@@ -226,6 +232,6 @@ lint: ## Run linters (development)
 verify-ethereum: ## Verify Ethereum finalized slot state root
 	@./scripts/verify-ethereum.sh
 
-.PHONY: help helm repo pull tools install-loki install-prometheus install-metrics export-state hard-fork destroy-tools destroy-loki destroy-prometheus destroy-metrics prometheus grafana alert-manager mnemonic update-dependencies reset restart pods deploy update destroy status shell watch logs set-node-keys set-ip-address set-version upgrade-vote pause resume lint verify-ethereum
+.PHONY: help helm repo pull tools install-loki install-prometheus install-metrics export-state hard-fork destroy-tools destroy-loki destroy-prometheus destroy-metrics prometheus grafana alert-manager mnemonic update-dependencies reset restart pods deploy update destroy status shell watch logs set-node-keys set-ip-address set-version upgrade-vote pause resume lint verify-ethereum scale-down scale-up
 
 .EXPORT_ALL_VARIABLES:
