@@ -75,7 +75,7 @@ data:
     # How many ledgers do we want to keep (history)?
     # Integer value that defines the number of ledgers
     # between online deletion events
-    online_delete=25000
+    online_delete=175000
 
     [ledger_history]
     # How many ledgers do we want to keep (history)?
@@ -93,7 +93,7 @@ data:
     #
     #   The default is: 256
     #
-    25000
+    175000
 
     [database_path]
     /var/lib/rippled/db
