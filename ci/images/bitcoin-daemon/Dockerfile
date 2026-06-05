@@ -14,7 +14,7 @@ RUN apt-get update && \
 WORKDIR /keys
 RUN git init && \
   git remote add origin https://github.com/bitcoin-core/guix.sigs.git && \
-  git fetch --depth 1 origin 1c2f66ec3ce47650932f27973d910adba56f0d43 && \
+  git fetch --depth 1 origin 4141b62baef2d8314f0e1a6d8006dcb110f15282 && \
   git checkout FETCH_HEAD && \
   for file in builder-keys/*; do gpg --import "$file"; done
 
