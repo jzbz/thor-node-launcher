@@ -95,7 +95,7 @@ case ${SERVICE} in
   base-daemon)
     kubectl scale -n "${NAME}" --replicas=0 deploy/base-daemon --timeout=5m
     kubectl wait --for=delete pods -l app.kubernetes.io/name=base-daemon -n "${NAME}" --timeout=5m >/dev/null 2>&1 || true
-    kubectl run -n "${NAME}" -it reset-base --rm --restart=Never --image=busybox --overrides='{"apiVersion": "v1", "spec": {"containers": [{"command": ["sh", "-c", "rm -rf /data/.ethereum"], "name": "reset-base", "stdin": true, "stdinOnce": true, "tty": true, "image": "busybox", "volumeMounts": [{"mountPath": "/data", "name":"data"}]}], "volumes": [{"name": "data", "persistentVolumeClaim": {"claimName": "base-daemon"}}]}}'
+    kubectl run -n "${NAME}" -it reset-base --rm --restart=Never --image=busybox --overrides='{"apiVersion": "v1", "spec": {"containers": [{"command": ["sh", "-c", "rm -rf /data/* /data/.[!.]*"], "name": "reset-base", "stdin": true, "stdinOnce": true, "tty": true, "image": "busybox", "volumeMounts": [{"mountPath": "/data", "name":"data"}]}], "volumes": [{"name": "data", "persistentVolumeClaim": {"claimName": "base-daemon"}}]}}'
     kubectl scale -n "${NAME}" --replicas=1 deploy/base-daemon --timeout=5m
     ;;
 
