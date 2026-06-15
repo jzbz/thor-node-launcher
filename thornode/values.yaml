@@ -155,6 +155,20 @@ bifrost:
   env:
     THOR_SEED_NODES_ENDPOINT: http://thornode:1317/thorchain/nodes
 
+    # keyverify (temporary tss-lib v3 keyshare re-attestation): the upstream
+    # defaults (120s round / 180s per-vault) are too short for large Asgard
+    # vaults. On a ~19-member mainnet vault the O(n^2) Paillier/DLN/fac proof
+    # exchange does not finish within 120s, so every member times out blaming
+    # the slower tail as "non-participating peers" and no vault ever reaches a
+    # .ok marker — even though members share the same ceremony window, start
+    # within ~5s of each other, and are fully p2p-meshed. Stagenet (small
+    # vaults) passes at 240s/360s; mainnet's larger vaults get more headroom
+    # here. Must be set network-wide: a single node waiting longer cannot
+    # rescue a vault whose other members still give up at 120s. 450s stays
+    # inside the ~600s (100-block) keyverify tick interval.
+    BIFROST_SIGNER_KEYVERIFY_ROUND_TIMEOUT: 300s
+    BIFROST_SIGNER_KEYVERIFY_PER_VAULT_TIMEOUT: 450s
+
     BIFROST_CHAINS_BTC_SCANNER_LEVELDB_COMPACTION_TABLE_SIZE_MULTIPLIER: "1"
 
     # binance smart chain
