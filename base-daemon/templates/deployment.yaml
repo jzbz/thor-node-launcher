@@ -156,10 +156,6 @@ spec:
               mountPath: /scripts
             - name: data
               mountPath: /data
-            {{- if .Values.ramDisk.enabled }}
-            - name: ram-disk
-              mountPath: /data/etl-tmp
-            {{- end }}
       volumes:
         - name: scripts
           configMap:
@@ -176,12 +172,6 @@ spec:
           {{- else }}
           emptyDir: {}
           {{- end }}
-        {{- if .Values.ramDisk.enabled }}
-        - name: ram-disk
-          emptyDir:
-            medium: Memory
-            sizeLimit: {{ .Values.ramDisk.size }}
-        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

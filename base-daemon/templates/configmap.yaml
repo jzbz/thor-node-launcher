@@ -13,13 +13,16 @@ data:
   RETH_SEQUENCER_HTTP: https://mainnet-sequencer.base.org
 
   # Engine Configuration
-  BASE_NODE_L2_ENGINE_RPC: http://localhost:8551
+  BASE_NODE_L2_ENGINE_RPC: http://localhost:{{ .Values.service.port.execution.engine }}
   BASE_NODE_L2_ENGINE_AUTH: /data/jwt.hex
   RPC_PORT: {{ .Values.service.port.execution.rpc | quote }}
   WS_PORT: {{ .Values.service.port.execution.ws | quote }}
+  AUTHRPC_PORT: {{ .Values.service.port.execution.engine | quote }}
 
   # P2P Configuration
   BASE_NODE_P2P_LISTEN_IP: 0.0.0.0
+  BASE_NODE_P2P_LISTEN_TCP_PORT: {{ .Values.service.port.consensus.p2p | quote }}
+  BASE_NODE_P2P_LISTEN_UDP_PORT: {{ .Values.service.port.consensus.p2p | quote }}
   BASE_NODE_P2P_ADVERTISE_TCP_PORT: {{ .Values.service.port.consensus.p2p | quote }}
   BASE_NODE_P2P_ADVERTISE_UDP_PORT: {{ .Values.service.port.consensus.p2p | quote }}
   BASE_NODE_P2P_BOOTNODES: {{ .Values.p2pBootnodes | quote }}
@@ -32,7 +35,7 @@ data:
   BASE_NODE_METRICS_PORT: {{ .Values.service.port.consensus.metrics | quote }}
   METRICS_PORT: {{ .Values.service.port.execution.metrics | quote }}
 
-  # Pruning
+  # Pruning — disabled, can conflict with the snapshot's pruning settings
   # RETH_PRUNING_ARGS: "--prune.senderrecovery.distance=302400 --prune.transactionlookup.distance=302400 --prune.receipts.distance=302400 --prune.accounthistory.distance=302400 --prune.storagehistory.distance=302400 --prune.bodies.distance=302400"
 ---
 apiVersion: v1
@@ -135,7 +138,7 @@ data:
         log "ERROR: Failed to get sync status"
         return 1
       fi
-      echo "$response" | grep -qv '"result":false'
+      ! echo "$response" | grep -q '"result":false'
     }
 
     check_progress() {

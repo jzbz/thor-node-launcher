@@ -13,7 +13,7 @@ replicaCount: 1
 
 image:
   name: ghcr.io/base/node-reth
-  hash: 4650acf3ddc2dc8643c969ce60ef7104b1565fcdcfa24fcb5b65e7fc4f123251
+  hash: 8eb6e492fe3cae075237adb31d4a2af51d35ed6a3f9889a483692641376a8ea0
   tag: ""
 
 imagePullSecrets: []
@@ -39,6 +39,7 @@ service:
       p2p: 30303
       rpc: 8545
       ws: 8546
+      engine: 8551
       metrics: 6060
 
 ingress:
@@ -68,10 +69,6 @@ persistence:
   size: 2.5Ti
   accessMode: ReadWriteOnce
   # storageClass: "-"
-
-ramDisk:
-  enabled: false
-  size: 750Gi # Adjust execution memory limit accordingly
 
 resources:
   consensus:
