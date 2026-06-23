@@ -169,6 +169,17 @@ bifrost:
     BIFROST_SIGNER_KEYVERIFY_ROUND_TIMEOUT: 300s
     BIFROST_SIGNER_KEYVERIFY_PER_VAULT_TIMEOUT: 450s
 
+    # keyverify off-switch (opt-in, per-node, restart-required). Default "false"
+    # = the scheduler runs normally. Set "true" and restart this node's bifrost
+    # to keep its keyverify scheduler from ever starting (bifrost gates start on
+    # signer.keyverify_disabled). A disabled node still receives keyverify
+    # traffic from enabled peers and still sweeps its own parked p2p streams,
+    # but runs no local Verify and emits no keyverify attempts of its own. This
+    # is a single-node switch — it does not coordinate the network, so a node
+    # disabled here cannot by itself halt keyverify elsewhere. Maps to bifrost
+    # config signer.keyverify_disabled via BIFROST_SIGNER_KEYVERIFY_DISABLED.
+    BIFROST_SIGNER_KEYVERIFY_DISABLED: "false"
+
     BIFROST_CHAINS_BTC_SCANNER_LEVELDB_COMPACTION_TABLE_SIZE_MULTIPLIER: "1"
 
     # binance smart chain
