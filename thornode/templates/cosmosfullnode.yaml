@@ -149,11 +149,6 @@ spec:
             value: "json"
           - name: THOR_COSMOS_EBIFROST_ADDRESS
             value: 0.0.0.0:{{ include "thornode.ebifrost" . }}
-          - name: SIGNER_SEED_PHRASE
-            valueFrom:
-              secretKeyRef:
-                name: {{ default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret | quote }}
-                key: mnemonic
           {{- if default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret }}
           - name: SIGNER_SEED_PHRASE_FILE
             value: /run/secrets/signer-seed-phrase
@@ -376,11 +371,6 @@ spec:
               value: {{ .Values.signer.password }}
               {{- end }}
             {{- if default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret }}
-            - name: SIGNER_SEED_PHRASE
-              valueFrom:
-                secretKeyRef:
-                  name: {{ default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret }}
-                  key: mnemonic
             - name: SIGNER_SEED_PHRASE_FILE
               value: /run/secrets/signer-seed-phrase
             {{- end }}
