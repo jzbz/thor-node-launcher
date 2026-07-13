@@ -38,11 +38,11 @@ spec:
             - -rpcallowip=10.0.0.0/8
             - -rpcbind=0.0.0.0
             - -rpcauth=thorchain:d7e53bb9757b6d4fabf87775c7824b5c$7097e9cde30ef4319ed708fc559267679ae6cc0bf7e18fd49b283650c0c26a10
-            # Bitcoin 26.0 disables the creation of non-descriptor BDB wallets by
-            # default. The new wallet format is not currently supported by any of the
-            # other UTXO forks and it requires addresses to be imported differently via
-            # descriptors. We'll hold forced upgrade until version 27, which should mark
-            # the migratewallet non-experimental (which we can use to migrate at init).
+            # Bifrost registers vault addresses via createwallet(descriptors=false) +
+            # importaddress, which require a legacy (BDB) wallet. Legacy wallet
+            # creation is gated behind this flag since Bitcoin 26.0, and the legacy
+            # wallet (and importaddress) is removed entirely in Bitcoin 30.0 — the
+            # daemon must stay on 29.x until Bifrost supports descriptor wallets.
             - -deprecatedrpc=create_bdb
           volumeMounts:
             - name: data
