@@ -7,7 +7,7 @@ RUN apt-get update && \
   git=1:2.30.2-1+deb11u2 \
   gnupg=2.2.27-2+deb11u2 \
   wget=1.21-1+deb11u1 \
-  jq=1.6-2.1+deb11u1
+  jq=1.6-2.1
 
 
 # import builder keys
