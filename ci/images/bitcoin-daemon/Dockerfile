@@ -3,11 +3,11 @@ FROM debian:11-slim AS installer
 # install dependencies
 RUN apt-get update && \
   apt-get -y install --no-install-recommends \
-  ca-certificates=20210119 \
-  git=1:2.30.2-1+deb11u2 \
-  gnupg=2.2.27-2+deb11u2 \
-  wget=1.21-1+deb11u1 \
-  jq=1.6-2.1
+  ca-certificates=20* \
+  git=1:2.30.* \
+  gnupg=2.2.* \
+  wget=1.21* \
+  jq=1.6*
 
 
 # import builder keys
