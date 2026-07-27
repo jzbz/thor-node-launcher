@@ -13,7 +13,7 @@ replicaCount: 1
 
 image:
   name: ghcr.io/base/node-reth
-  hash: 8eb6e492fe3cae075237adb31d4a2af51d35ed6a3f9889a483692641376a8ea0
+  hash: 974670d3c9f7bd752106c1387a7664fcf464e3e395ec1a77369ab3a2910b1902
   tag: ""
 
 imagePullSecrets: []
