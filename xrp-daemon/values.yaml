@@ -38,6 +38,23 @@ service:
     p2p: 51235
     rpc: 51234
 
+peers:
+  # Persistent outbound peers, retried continuously and exempt from the normal
+  # peer slot limits.
+  #
+  # These matter because the chart's default topology gives port_peer no inbound
+  # route: rippled can then only dial out, most public hubs reject a full slot
+  # table, and the node strands at a handful of peers. Exposing port_peer inbound
+  # (hostNetwork, hostPort or a LoadBalancer service) is the better fix and makes
+  # this list unnecessary.
+  #
+  # Set to [] to leave peer selection entirely to rippled — appropriate when
+  # running a controlled peer topology or when inbound connectivity is available.
+  fixed:
+    - r.ripple.com 51235
+    - zaphod.alloy.ee 51235
+    - sahyadri.isrdc.in 51235
+
 ingress:
   enabled: false
   annotations:

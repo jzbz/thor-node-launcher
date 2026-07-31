@@ -21,6 +21,113 @@ data:
     CURRENT=$(cat $FILE)
     [ "$OLD" == "$CURRENT" ] && exit 1 || exit 0
 
+  ready.sh: |
+    #!/bin/bash
+
+    set -euo pipefail
+
+    # Mirrors the critical tier of rippled's own /health check
+    # (OverlayImpl::processHealth) while deliberately ignoring its warning tier.
+    #
+    # /health cannot be used directly: it returns 503 for a warning as well as
+    # for a critical fault, kubelet treats any 503 as a probe failure, and one
+    # warning condition is "peers <= 7". A node at `full` with a 1s ledger age
+    # and 3 peers is following consensus perfectly and can serve bifrost, but it
+    # flaps in and out of the Service on peer count alone. Every *critical*
+    # condition is reproduced below; only the warning tier is ignored.
+
+    MAX_AGE=30
+    MAX_LOAD_FACTOR=1000
+
+    INFO=$(rippled --silent server_info 2>/dev/null) || {
+      echo "not ready: server_info failed"
+      exit 1
+    }
+
+    FLAT=$(echo "$INFO" | tr -d ' \n')
+
+    # Member order within a JSON object is not guaranteed, so scope each lookup
+    # to its enclosing object and match the key anywhere inside it rather than
+    # anchoring on position.
+    VALIDATED_LEDGER=$(echo "$FLAT" | sed -n 's/.*"validated_ledger":{\([^{}]*\)}.*/\1/p')
+
+    field() {
+      echo "$2" | sed -n "s/.*\"$1\":\\([^,}]*\\).*/\\1/p"
+    }
+
+    STATE=$(field server_state "$FLAT" | tr -d '"')
+    AGE=$(field age "$VALIDATED_LEDGER")
+    PEERS=$(field peers "$FLAT")
+
+    # /health grades server load only, as load_factor_server / load_base, while
+    # load_factor is max(server, open-ledger fee escalation). Fee escalation is
+    # not a server health problem, so grading on load_factor would let a busy
+    # ledger eject a healthy node — the same spurious flapping this probe exists
+    # to stop. server_info returns the human-readable form, in which both
+    # factors are already expressed as multiples of load_base and
+    # load_factor_server is emitted only when it differs from load_factor;
+    # falling back is therefore exact, not an approximation.
+    LOAD_FACTOR=$(field load_factor_server "$FLAT")
+    if [ -z "$LOAD_FACTOR" ]; then
+      LOAD_FACTOR=$(field load_factor "$FLAT")
+    fi
+
+    # Critical: rippled omits this key entirely unless the node is blocked.
+    if echo "$FLAT" | grep -q '"amendment_blocked":true'; then
+      echo "not ready: amendment blocked — node needs upgrading"
+      exit 1
+    fi
+
+    # Critical: a node with no peers cannot learn of new ledgers.
+    if [ -n "$PEERS" ] && [ "$PEERS" -eq 0 ]; then
+      echo "not ready: no peers"
+      exit 1
+    fi
+
+    # Critical: sustained heavy server load means the node is shedding work.
+    # Human-readable output makes these doubles, so truncate and ignore anything
+    # that is not a plain integer rather than letting the comparison error out.
+    case "${LOAD_FACTOR%%.*}" in
+      '' | *[!0-9]*) ;;
+      *)
+        if [ "${LOAD_FACTOR%%.*}" -ge "$MAX_LOAD_FACTOR" ]; then
+          echo "not ready: server load factor ${LOAD_FACTOR} at or above ${MAX_LOAD_FACTOR}"
+          exit 1
+        fi
+        ;;
+    esac
+
+    # Critical: anything outside these three states is not synced.
+    case "$STATE" in
+      full | validating | proposing) ;;
+      *)
+        echo "not ready: server_state=${STATE:-unknown}"
+        exit 1
+        ;;
+    esac
+
+    if [ -z "$AGE" ]; then
+      echo "not ready: no validated ledger"
+      exit 1
+    fi
+
+    # A negative age means rippled cannot determine it, so freshness is unknown.
+    if [ "$AGE" -lt 0 ]; then
+      echo "not ready: validated ledger age unknown ($AGE)"
+      exit 1
+    fi
+
+    # rippled calls age >= 20s critical; 30s here absorbs brief I/O stalls
+    # without flapping, and failureThreshold on the probe adds further slack.
+    if [ "$AGE" -gt "$MAX_AGE" ]; then
+      echo "not ready: validated ledger age ${AGE}s exceeds ${MAX_AGE}s"
+      exit 1
+    fi
+
+    # Peer count is reported but never gates: "peers <= 7" is rippled's warning
+    # tier, and a low count is worth alerting on rather than shedding traffic for.
+    echo "ready: state=$STATE age=${AGE}s peers=${PEERS:-unknown}"
+
   rippled.cfg: |
     [server]
     port_rpc_admin_local
@@ -52,6 +159,18 @@ data:
     port = 51235
     ip = 0.0.0.0
     protocol = peer
+
+    {{- with .Values.peers }}
+    {{- with .fixed }}
+
+    # Persistent outbound peers, exempt from the normal peer slot limits. See
+    # peers.fixed in values.yaml for why the default topology needs them.
+    [ips_fixed]
+    {{- range . }}
+    {{ . }}
+    {{- end }}
+    {{- end }}
+    {{- end }}
 
     [port_rpc]
     port = 51234

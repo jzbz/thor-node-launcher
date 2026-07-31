@@ -65,13 +65,12 @@ spec:
               command:
                 - /scripts/probe.sh
           readinessProbe:
-            httpGet:
-              path: /health
-              port: p2p
-              scheme: HTTPS
-              httpHeaders:
-                - name: "Insecure-Skip-TLS-Verify"
-                  value: "1"
+            timeoutSeconds: 10
+            periodSeconds: 15
+            failureThreshold: 4
+            exec:
+              command:
+                - /scripts/ready.sh
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
       volumes:
