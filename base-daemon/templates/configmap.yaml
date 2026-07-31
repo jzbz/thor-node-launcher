@@ -46,60 +46,79 @@ metadata:
     {{- include "base-daemon.labels" . | nindent 4 }}
 data:
   init.sh: |
-    #!/bin/sh
+    #!/bin/bash
 
     set -euo pipefail
 
     DATA_DIR="/data"
+    MARKER="$DATA_DIR/.snapshot-incomplete"
 
-    if [ -d "$DATA_DIR/db" ]; then
-      echo "Data directory exists, skipping snapshot download"
+    # A completed datadir has db/ and no in-progress marker. Nodes restored
+    # under the legacy tarball flow have no marker either and are skipped.
+    if [ -d "$DATA_DIR/db" ] && [ ! -f "$MARKER" ]; then
+      echo "Data directory exists, skipping snapshot restore"
       exit 0
     fi
 
-    if [ -z "${SNAPSHOT_URL:-}" ]; then
-      echo "No snapshot URL configured, will sync from scratch"
-      exit 0
-    fi
-
-    echo "Installing dependencies..."
-    apk add --no-cache aria2 curl zstd
-
-    cd "$DATA_DIR"
-
-    EXISTING_SNAPSHOT=$(find "$DATA_DIR" -maxdepth 1 -name '*.zst' -print -quit)
-    if [ -n "$EXISTING_SNAPSHOT" ]; then
-      SNAPSHOT_FILE=$(basename "$EXISTING_SNAPSHOT")
-      echo "Resuming existing download: $SNAPSHOT_FILE"
-    else
-      echo "Fetching latest snapshot info..."
-      SNAPSHOT_FILE=$(curl -sf "$SNAPSHOT_URL/latest")
-      if [ -z "$SNAPSHOT_FILE" ]; then
-        echo "ERROR: Failed to get latest snapshot filename"
+    if [ "${SNAPSHOT_ENABLED:-true}" != "true" ]; then
+      # Fail closed: the marker means an earlier restore died partway, so /data
+      # may hold a partial database. Exiting 0 here would start the node on it,
+      # and init containers do not rerun when the node merely crash-loops.
+      if [ -f "$MARKER" ]; then
+        echo "ERROR: An earlier snapshot restore did not finish, so $DATA_DIR may"
+        echo "       contain a partial database. Refusing to start the node on it."
+        echo "       Set snapshot.enabled=true to resume the restore, or wipe the"
+        echo "       volume to genuinely sync from scratch."
         exit 1
       fi
-      echo "Starting download: $SNAPSHOT_FILE"
+      echo "Snapshot restore disabled, will sync from scratch"
+      exit 0
     fi
 
-    aria2c \
-      --continue=true \
-      --split=16 \
-      --max-connection-per-server=16 \
-      --min-split-size=100M \
-      --file-allocation=none \
-      --out="$SNAPSHOT_FILE" \
-      "$SNAPSHOT_URL/$SNAPSHOT_FILE"
+    # leftover archives from the legacy tarball flow
+    find "$DATA_DIR" -maxdepth 1 -name '*.zst' -delete
 
-    echo "Extracting snapshot..."
-    zstd -cd "$SNAPSHOT_FILE" | tar -xf - -C "$DATA_DIR" --strip-components=3 --no-same-owner
+    set -- download \
+      "--${SNAPSHOT_PRESET:-full}" \
+      --chain "${RETH_CHAIN:-base}" \
+      --datadir "$DATA_DIR" \
+      --download-concurrency "${SNAPSHOT_DOWNLOAD_CONCURRENCY:-8}"
+
+    if [ -n "${SNAPSHOT_MANIFEST_URL:-}" ]; then
+      set -- "$@" --manifest-url "$SNAPSHOT_MANIFEST_URL"
+    fi
+
+    if [ -f "$MARKER" ]; then
+      # A previous restore died partway. No cleanup needed: the downloader
+      # blake3-verifies every already-extracted output file against the
+      # manifest, reuses the matches and re-fetches the rest. Reuse is at
+      # component granularity — an archive that was still downloading does not
+      # resume, since anything above 128MiB takes reth's segmented path, which
+      # truncates the .part and re-queues every range (reth v2.3.0). So an
+      # interruption costs the in-flight archive, not the whole restore.
+      echo "Incomplete restore detected, resuming"
+    fi
+
+    touch "$MARKER"
+
+    echo "Starting snapshot restore (preset: ${SNAPSHOT_PRESET:-full})..."
+
+    # Run the downloader in the background and forward TERM/INT: this script is
+    # PID 1, which discards unhandled signals, so without a trap a deleted pod
+    # keeps writing to the volume for the full termination grace period while
+    # its replacement may already be starting a new restore on the same PVC.
+    /app/base-reth-node "$@" &
+    DL_PID=$!
+    trap 'kill -TERM "$DL_PID" 2>/dev/null' TERM INT
+    wait "$DL_PID"
+    trap - TERM INT
 
     if [ ! -d "$DATA_DIR/db" ]; then
-      echo "ERROR: Extraction failed — /data/db not found"
+      echo "ERROR: Restore completed but $DATA_DIR/db not found"
       exit 1
     fi
 
-    echo "Cleaning up..."
-    rm -f "$SNAPSHOT_FILE"
+    rm -f "$MARKER"
 
     echo "Done"
 

@@ -2,7 +2,26 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-snapshotUrl: https://mainnet-reth-pruned-snapshots.base.org # Set to empty string to sync from scratch
+# Reth v2 snapshots are restored on first start (empty /data) with the
+# `base-reth-node download` CLI shipped in the node image. V1 tarball snapshots
+# (previous snapshotUrl mechanism) are decommissioned upstream.
+# Presets (see https://docs.base.org/base-chain/node-operators/snapshots):
+#   minimal - latest state + headers only (fastest; no tx/receipt history)
+#   full    - state, headers, and a bounded window of txs/receipts/history,
+#             matching the default full-node prune settings (closest to the
+#             legacy pruned tarball snapshots)
+#   archive - everything, no pruning. Needs far more disk than the default
+#             persistence.size below — see the sizing note there before using it.
+snapshot:
+  enabled: true # Set to false to sync from scratch
+  preset: full
+  # Parallel archive downloads. Restores are per-archive two-phase: each
+  # component archive is downloaded to the PVC (.part), extracted on completion,
+  # then removed — so peak disk usage is the extracted data plus the archives
+  # in flight at that moment. Raising this raises that peak.
+  downloadConcurrency: 8
+  # Optional manifest.json URL override for custom or mirrored snapshot sources.
+  manifestUrl: ""
 l1Rpc: http://ethereum-daemon:8545
 l1Beacon: http://ethereum-daemon:3500
 l1TrustRpc: true
@@ -66,7 +85,19 @@ ingress:
 
 persistence:
   enabled: true
-  size: 2.5Ti
+  # 2026-07, measured on a mainnet node restored from the v2 "full" preset at
+  # block ~49.33M: 3.4TiB on disk (static_files 2.1TiB, db 983GiB, rocksdb
+  # 319GiB). That is well above the downloader's own reported output total,
+  # which counts decompressed archive payload but not MDBX free pages or
+  # RocksDB overhead — size from the measured figure, not the manifest.
+  #
+  # Peak during a restore is that data plus the compressed archives in flight;
+  # the state archive alone is ~636GiB, so a 4Ti volume very nearly fills
+  # before the node ever starts. 6Ti covers the restore peak and leaves growth
+  # headroom.
+  #
+  # preset: archive needs roughly 10Ti and will exhaust this default.
+  size: 6Ti
   accessMode: ReadWriteOnce
   # storageClass: "-"
 

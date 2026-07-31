@@ -31,13 +31,24 @@ spec:
       terminationGracePeriodSeconds: 60
       initContainers:
         - name: init
-          image: alpine:{{ .Values.global.images.alpine.tag }}@sha256:{{ .Values.global.images.alpine.hash }}
+          # Runs the node image itself: the v2 snapshot restore uses the
+          # `base-reth-node download` CLI shipped alongside the node binary.
+          image: {{ .Values.image.name }}:{{ .Values.image.tag | default .Chart.AppVersion }}@sha256:{{ .Values.image.hash }}
           imagePullPolicy: IfNotPresent
           command:
             - /scripts/init.sh
+          envFrom:
+            - configMapRef:
+                name: {{ include "base-daemon.fullname" . }}-env
           env:
-            - name: SNAPSHOT_URL
-              value: {{ .Values.snapshotUrl | quote }}
+            - name: SNAPSHOT_ENABLED
+              value: {{ .Values.snapshot.enabled | quote }}
+            - name: SNAPSHOT_PRESET
+              value: {{ .Values.snapshot.preset | quote }}
+            - name: SNAPSHOT_DOWNLOAD_CONCURRENCY
+              value: {{ .Values.snapshot.downloadConcurrency | quote }}
+            - name: SNAPSHOT_MANIFEST_URL
+              value: {{ .Values.snapshot.manifestUrl | quote }}
           resources:
             requests:
               cpu: 100m
