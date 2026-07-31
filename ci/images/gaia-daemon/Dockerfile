@@ -12,7 +12,7 @@ COPY version /version
 ENV PACKAGES="curl build-base git bash file linux-headers eudev-dev"
 RUN apk add --no-cache $PACKAGES
 
-ARG SRC_COMMIT=d089f568a9ef2f4d5e6d5660cb128782f4d1b2c0
+ARG SRC_COMMIT=c9da4f2bdeb9f1214b17eea997438b1eff73c13e
 RUN VERSION="$(sed 's/-.*//' /version)" && \
   git init && \
   git remote add origin https://github.com/cosmos/gaia && \
@@ -20,11 +20,11 @@ RUN VERSION="$(sed 's/-.*//' /version)" && \
   git checkout $SRC_COMMIT
 
 # See https://github.com/CosmWasm/wasmvm/releases
-ARG WASMVM_VERSION=v2.3.3
+ARG WASMVM_VERSION=v2.3.4
 ADD https://github.com/CosmWasm/wasmvm/releases/download/${WASMVM_VERSION}/libwasmvm_muslc.aarch64.a /lib/libwasmvm_muslc.aarch64.a
 ADD https://github.com/CosmWasm/wasmvm/releases/download/${WASMVM_VERSION}/libwasmvm_muslc.x86_64.a /lib/libwasmvm_muslc.x86_64.a
-RUN sha256sum /lib/libwasmvm_muslc.aarch64.a | grep 3e7846f80ef707d673eada84f4a57a4cc788edc6950c490108e963d2fb3280fc
-RUN sha256sum /lib/libwasmvm_muslc.x86_64.a | grep 097dccf8c71a28410e7bbe4cddaf506fadc1bda080cfd58fb0a4edeba8d5eb45
+RUN sha256sum /lib/libwasmvm_muslc.aarch64.a | grep 9a88d39e59e38f7819e3c0d849d09c4cd0b62e40d61ede8564f84a2accbe7c3b
+RUN sha256sum /lib/libwasmvm_muslc.x86_64.a | grep fb9760c06da3871566df4daed7472e5e0856f4f3c7221728bb976818ee1b6128
 RUN cp "/lib/libwasmvm_muslc.$(uname -m).a" /lib/libwasmvm_muslc.a
 
 # build
