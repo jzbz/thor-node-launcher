@@ -27,8 +27,10 @@ versions:
     image: registry.gitlab.com/thorchain/devops/node-launcher:gaia-daemon-27.3.0@sha256:a25afeab98b4dc8721b00e52b75bc81d2be2408270e28413663342f826cefca6
   - height: 31517100
     image: registry.gitlab.com/thorchain/devops/node-launcher:gaia-daemon-27.4.0@sha256:cdf0503c8f55390282bfd6b176e233da0edbde88d38146579bf347e21bea89a0
-  - height: 31892000
+  - height: 31938700
     image: registry.gitlab.com/thorchain/devops/node-launcher:gaia-daemon-27.5.0@sha256:fe91c0e41b3caced57324f1d4c12a718b9753d87c5281a68469b9b6fb31a1d17
+  - height: 32361600
+    image: registry.gitlab.com/thorchain/devops/node-launcher:gaia-daemon-27.6.0@sha256:51a9b47a21aefcd3493a9a544f37c74e70e4fe759160bb27bde896803e7b88e4
 
 replicaCount: 1
 
