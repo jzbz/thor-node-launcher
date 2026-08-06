@@ -30,6 +30,8 @@ DAEMONS = {
     "tron": "tronprotocol/java-tron",
     "ton": "ton-blockchain/ton",
     "noble": "noble-assets/noble",
+    "zcash": "ZcashFoundation/zebra",
+    "monero": "monero-project/monero",
 }
 
 # ---------------------------------------------------------------------------
