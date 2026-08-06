@@ -9,7 +9,7 @@ replicaCount: 1
 
 image:
   name: ghcr.io/sethforprivacy/simple-monerod
-  hash: 42645cea8d8324e0ef25793e06f9e3b4c7cddce97e79d30feb6ac1d471653949
+  hash: 42863e2703fcee53b8ee937499d37d49a94e99c6122660c3b3e53d15e4a864ec
   tag: ""
 
 imagePullSecrets: []
@@ -32,7 +32,7 @@ wallet:
   enabled: true
   image:
     name: ghcr.io/sethforprivacy/simple-monero-wallet-rpc
-    hash: 7ed1d6c565313de6a8afc33f75f7b1ca31aebd15f59558428d2bbc6b6de16950
+    hash: 8f3fe0fd8f43b845c434c3936ef3808f411d4f0826c0536a68a2d9bf0866c557
     tag: ""
   resources:
     requests:
