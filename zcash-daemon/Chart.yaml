@@ -4,4 +4,4 @@ description: Zcash Daemon Component
 type: application
 version: 0.1.0
 
-appVersion: 6.2.1
+appVersion: 6.2.3
