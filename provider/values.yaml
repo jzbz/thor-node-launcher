@@ -19,8 +19,8 @@ minio:
   nginx:
     image:
       name: nginx
-      tag: 1.27.4-alpine
-      hash: 4ff102c5d78d254a6f0da062b3cf39eaf07f01eec0927fd21e219d0af8bc0591
+      tag: 1.30.4-alpine
+      hash: 97d490c12ba55b4946b01546d1c3ed324e8d41ab1c9fcb2a616aa470620e5b46
 
 events:
   enabled: true
