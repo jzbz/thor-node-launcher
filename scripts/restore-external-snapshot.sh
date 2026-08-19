@@ -268,6 +268,12 @@ case "${FILE_EXT}" in
     ;;
 esac
 
+echo "removing compiled wasm cache..."
+# the compiled module cache (data/wasm/cache) is machine-local and may be
+# included in external snapshot archives - remove it so modules are recompiled
+# locally from the stored code in data/wasm/state
+kubectl exec -n "${NAME}" -it restore-external-thornode -- rm -rf /root/.thornode/data/wasm/cache
+
 echo "restoring config and priv_validator_state.json..."
 kubectl exec -n "${NAME}" -it restore-external-thornode -- sh -c \
   'if [ -d /root/config.bak ]; then
