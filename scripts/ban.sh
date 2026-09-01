@@ -39,7 +39,28 @@ echo "     ip       : ${ip}"
 echo "     slash    : ${slash}"
 echo "     operator : ${operator}"
 echo
-echo "=> Banning a node costs 0.1% of minimum bond."
+# Surface the current BondSlashBan so the operator knows the per-vote slashing
+# magnitude (applied to the target once the vote threshold is reached). The
+# old "0.1% of minimum bond" wording referred to a voter-side cost that no
+# longer exists.
+echo "=> This is a ban-vote tx. When the vote threshold is reached, the target is slashed"
+# Read BondSlashBan with -fsS so an exec/HTTP failure is distinguishable from an
+# unset mimir; do NOT report "default applies" for a failed lookup before a
+# punitive tx. thornode falls back to the default only for negative values, so a
+# zero override is valid and intentionally disables the slash.
+bond_slash_raw=$(thornode_exec curl -fsS http://localhost:1317/thorchain/mimir/key/BondSlashBan 2>/dev/null)
+bond_slash_ok=$?
+bond_slash=$(printf '%s' "$bond_slash_raw" | tr -d '\r\n')
+if [[ $bond_slash_ok -ne 0 || ! $bond_slash =~ ^-?[0-9]+$ ]]; then
+  echo "   BondSlashBan: could not read the mimir (RPC/exec error or malformed response) — on-chain value unknown."
+elif [[ $bond_slash -lt 0 ]]; then
+  echo "   BondSlashBan mimir override is unset (${bond_slash}); the default constant applies."
+else
+  rune=$(awk -v v="$bond_slash" 'BEGIN { printf "%.8f", v / 1e8 }')
+  note=""
+  [[ $bond_slash -eq 0 ]] && note=" (0 = slashing disabled)"
+  echo "   BondSlashBan = ${bond_slash} base units (1e8) ≈ ${rune} RUNE — set via mimir.${note}"
+fi
 confirm
 
 thornode_exec /kube-scripts/ban.sh "$NODE_ADDRESS"
