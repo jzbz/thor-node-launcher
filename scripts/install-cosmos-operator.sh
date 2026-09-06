@@ -30,7 +30,7 @@ if [[ $CLIENT_KUBE_VERSION_NUM -lt $KUBE_MIN_VERSION_NUM ]]; then
 fi
 
 echo "=> Installing/updating cosmos-operator CRDS..."
-git clone -b "$COSMOS_OPERATOR_VERSION" --single-branch https://github.com/strangelove-ventures/cosmos-operator.git co
+git clone -b "$COSMOS_OPERATOR_VERSION" --single-branch https://github.com/amygdala-labs/cosmos-operator.git co
 cd co
 
 COMMIT=$(git rev-parse HEAD)
