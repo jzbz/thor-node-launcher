@@ -6,8 +6,8 @@ replicaCount: 1
 
 image:
   name: registry.gitlab.com/thorchain/devops/node-launcher
-  tag: "litecoin-daemon-0.21.5.6"
-  hash: "7b77ebd81bde33fb43527be7bee35cdca8564cd0da15bd2007920dc3c494064c"
+  tag: "litecoin-daemon-0.21.5.7"
+  hash: "1a7ec82c00a963f5522e7320e159ab08db393d9583765831dbfe13eb7b7a0a97"
 
 imagePullSecrets: []
 nameOverride: ""
