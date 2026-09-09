@@ -19,6 +19,20 @@ RUN VERSION="$(sed 's/-.*//' /version)" && \
   git fetch --depth 1 origin "v${VERSION}" && \
   git checkout $SRC_COMMIT
 
+# Hotfix: mirror the unpublished gaia v28.1.0 the Cosmos Hub validator set runs since
+# height 32878318 (MsgStoreCode rejected in the ante handler, MsgInstantiateContract{,2}
+# rejected in the wasm msg server). See ci/images/gaia-daemon/patches/README.md.
+COPY patches /app/patches
+RUN git apply --check /app/patches/gaia-v28.0.0-disable-store-code.patch && \
+  git apply /app/patches/gaia-v28.0.0-disable-store-code.patch
+# wasmd is patched through a local module replace; the tag must match go.mod.
+ARG WASMD_VERSION=v0.60.8
+RUN grep -qE "github.com/CosmWasm/wasmd ${WASMD_VERSION}$" go.mod && \
+  git clone --depth 1 -b "${WASMD_VERSION}" https://github.com/CosmWasm/wasmd /app/wasmd && \
+  git -C /app/wasmd apply --check /app/patches/wasmd-${WASMD_VERSION}-disable-instantiate.patch && \
+  git -C /app/wasmd apply /app/patches/wasmd-${WASMD_VERSION}-disable-instantiate.patch && \
+  go mod edit -replace github.com/CosmWasm/wasmd=/app/wasmd && go mod tidy
+
 # See https://github.com/CosmWasm/wasmvm/releases
 ARG WASMVM_VERSION=v2.3.4
 ADD https://github.com/CosmWasm/wasmvm/releases/download/${WASMVM_VERSION}/libwasmvm_muslc.aarch64.a /lib/libwasmvm_muslc.aarch64.a

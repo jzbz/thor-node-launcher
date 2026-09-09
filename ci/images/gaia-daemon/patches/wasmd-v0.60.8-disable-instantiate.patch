@@ -1,0 +1,34 @@
+diff --git a/x/wasm/keeper/msg_server.go b/x/wasm/keeper/msg_server.go
+index 3616c8c..bacfb4b 100644
+--- a/x/wasm/keeper/msg_server.go
++++ b/x/wasm/keeper/msg_server.go
+@@ -47,6 +47,7 @@ func (m msgServer) StoreCode(ctx context.Context, msg *types.MsgStoreCode) (*typ
+ 
+ // InstantiateContract instantiate a new contract with classic sequence based address generation
+ func (m msgServer) InstantiateContract(ctx context.Context, msg *types.MsgInstantiateContract) (*types.MsgInstantiateContractResponse, error) {
++	return nil, errorsmod.Wrap(errGaiaUnauthorized, "MsgInstantiateContract is temporarily disabled")
+ 	if err := msg.ValidateBasic(); err != nil {
+ 		return nil, err
+ 	}
+@@ -77,6 +78,7 @@ func (m msgServer) InstantiateContract(ctx context.Context, msg *types.MsgInstan
+ 
+ // InstantiateContract2 instantiate a new contract with predicatable address generated
+ func (m msgServer) InstantiateContract2(ctx context.Context, msg *types.MsgInstantiateContract2) (*types.MsgInstantiateContract2Response, error) {
++	return nil, errorsmod.Wrap(errGaiaUnauthorized, "MsgInstantiateContract2 is temporarily disabled")
+ 	if err := msg.ValidateBasic(); err != nil {
+ 		return nil, err
+ 	}
+@@ -485,3 +487,13 @@ func (m msgServer) UpdateContractLabel(ctx context.Context, msg *types.MsgUpdate
+ 
+ 	return &types.MsgUpdateContractLabelResponse{}, nil
+ }
++
++// gaiaUnauthorizedError mirrors gaia's types/errors ErrUnauthorized (codespace "gaia", code 2)
++// without registering it again: errorsmod.Register/New panic on a duplicate code.
++type gaiaUnauthorizedError struct{}
++
++func (gaiaUnauthorizedError) Error() string     { return "unauthorized" }
++func (gaiaUnauthorizedError) ABCICode() uint32  { return 2 }
++func (gaiaUnauthorizedError) Codespace() string { return "gaia" }
++
++var errGaiaUnauthorized error = gaiaUnauthorizedError{}

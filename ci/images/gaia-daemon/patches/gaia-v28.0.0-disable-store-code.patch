@@ -1,0 +1,71 @@
+diff --git a/ante/ante.go b/ante/ante.go
+index 565844c..587f3f1 100644
+--- a/ante/ante.go
++++ b/ante/ante.go
+@@ -83,6 +83,7 @@ func NewAnteHandler(opts HandlerOptions) (sdk.AnteHandler, error) {
+ 		ante.NewTxTimeoutHeightDecorator(),
+ 		ante.NewValidateMemoDecorator(opts.AccountKeeper),
+ 		ante.NewConsumeGasForTxSizeDecorator(opts.AccountKeeper),
++		NewDisableStoreCodeDecorator(),
+ 		NewGovVoteDecorator(opts.Codec, opts.StakingKeeper),
+ 		ante.NewSetPubKeyDecorator(opts.AccountKeeper), // SetPubKeyDecorator must be called before all signature verification decorators
+ 		ante.NewValidateSigCountDecorator(opts.AccountKeeper),
+diff --git a/ante/disable_store_code.go b/ante/disable_store_code.go
+new file mode 100644
+index 0000000..0240d42
+--- /dev/null
++++ b/ante/disable_store_code.go
+@@ -0,0 +1,53 @@
++package ante
++
++import (
++	errorsmod "cosmossdk.io/errors"
++
++	sdk "github.com/cosmos/cosmos-sdk/types"
++	"github.com/cosmos/cosmos-sdk/x/authz"
++
++	wasmtypes "github.com/CosmWasm/wasmd/x/wasm/types"
++
++	gaiaerrors "github.com/cosmos/gaia/v28/types/errors"
++)
++
++// DisableStoreCodeDecorator rejects any tx containing a MsgStoreCode,
++// including MsgStoreCode wrapped in authz MsgExec.
++type DisableStoreCodeDecorator struct{}
++
++func NewDisableStoreCodeDecorator() DisableStoreCodeDecorator {
++	return DisableStoreCodeDecorator{}
++}
++
++func (d DisableStoreCodeDecorator) AnteHandle(
++	ctx sdk.Context, tx sdk.Tx,
++	simulate bool, next sdk.AnteHandler,
++) (sdk.Context, error) {
++	for _, m := range tx.GetMsgs() {
++		if err := d.checkMsgRecursive(m, 0); err != nil {
++			return ctx, err
++		}
++	}
++	return next(ctx, tx, simulate)
++}
++
++func (d DisableStoreCodeDecorator) checkMsgRecursive(m sdk.Msg, iters int) error {
++	if iters >= maxWrappedMessageDepth {
++		return errorsmod.Wrap(gaiaerrors.ErrUnauthorized, "exceeded max wrapped message depth")
++	}
++	if _, ok := m.(*wasmtypes.MsgStoreCode); ok {
++		return errorsmod.Wrap(gaiaerrors.ErrUnauthorized, "MsgStoreCode is temporarily disabled")
++	}
++	if exec, ok := m.(*authz.MsgExec); ok {
++		msgs, err := exec.GetMessages()
++		if err != nil {
++			return errorsmod.Wrap(gaiaerrors.ErrUnauthorized, "cannot unmarshal authz exec msgs")
++		}
++		for _, inner := range msgs {
++			if err := d.checkMsgRecursive(inner, iters+1); err != nil {
++				return err
++			}
++		}
++	}
++	return nil
++}
