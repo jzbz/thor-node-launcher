@@ -33,6 +33,10 @@ versions:
     image: registry.gitlab.com/thorchain/devops/node-launcher:gaia-daemon-27.6.0@sha256:51a9b47a21aefcd3493a9a544f37c74e70e4fe759160bb27bde896803e7b88e4
   - height: 32785900
     image: registry.gitlab.com/thorchain/devops/node-launcher:gaia-daemon-28.0.0@sha256:f77b592e9236bc3036477ffeeee48b9d4688be4b6b10c8a1951f90bd7ccc299b
+  # Unpublished gaia v28.1.0 on mainnet since this height (MsgStoreCode / MsgInstantiateContract
+  # rejected); see ci/images/gaia-daemon/patches/README.md. Replace with the official image later.
+  - height: 32878318
+    image: registry.gitlab.com/thorchain/devops/node-launcher:gaia-daemon-28.0.0-wasmhotfix1@sha256:298708db4d791f24bdfd982ea1b5da8427eef4f732e58feb70a845371b3b0132
 
 replicaCount: 1
 
