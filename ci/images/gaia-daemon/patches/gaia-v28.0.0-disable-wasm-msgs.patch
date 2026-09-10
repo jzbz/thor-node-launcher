@@ -1,0 +1,83 @@
+diff --git a/ante/ante.go b/ante/ante.go
+index 565844c..2d82fcc 100644
+--- a/ante/ante.go
++++ b/ante/ante.go
+@@ -84,6 +84,7 @@ func NewAnteHandler(opts HandlerOptions) (sdk.AnteHandler, error) {
+ 		ante.NewValidateMemoDecorator(opts.AccountKeeper),
+ 		ante.NewConsumeGasForTxSizeDecorator(opts.AccountKeeper),
+ 		NewGovVoteDecorator(opts.Codec, opts.StakingKeeper),
++		NewDisableWasmMsgsDecorator(),
+ 		ante.NewSetPubKeyDecorator(opts.AccountKeeper), // SetPubKeyDecorator must be called before all signature verification decorators
+ 		ante.NewValidateSigCountDecorator(opts.AccountKeeper),
+ 		ante.NewSigGasConsumeDecorator(opts.AccountKeeper, sigGasConsumer),
+diff --git a/ante/disable_wasm_msgs.go b/ante/disable_wasm_msgs.go
+new file mode 100644
+index 0000000..e503923
+--- /dev/null
++++ b/ante/disable_wasm_msgs.go
+@@ -0,0 +1,65 @@
++package ante
++
++import (
++	errorsmod "cosmossdk.io/errors"
++
++	sdk "github.com/cosmos/cosmos-sdk/types"
++	"github.com/cosmos/cosmos-sdk/x/authz"
++
++	wasmtypes "github.com/CosmWasm/wasmd/x/wasm/types"
++
++	gaiaerrors "github.com/cosmos/gaia/v28/types/errors"
++)
++
++// DisableWasmMsgsDecorator rejects txs carrying wasm code upload / instantiation
++// messages, including when nested in authz MsgExec. Mirrors the behaviour of the
++// unpublished gaia v28.1.0 running on mainnet since height 32878318.
++type DisableWasmMsgsDecorator struct{}
++
++func NewDisableWasmMsgsDecorator() DisableWasmMsgsDecorator {
++	return DisableWasmMsgsDecorator{}
++}
++
++func (d DisableWasmMsgsDecorator) AnteHandle(
++	ctx sdk.Context, tx sdk.Tx,
++	simulate bool, next sdk.AnteHandler,
++) (sdk.Context, error) {
++	if simulate {
++		return next(ctx, tx, simulate)
++	}
++	for _, m := range tx.GetMsgs() {
++		if err := d.checkMsgRecursive(m, 0); err != nil {
++			return ctx, err
++		}
++	}
++	return next(ctx, tx, simulate)
++}
++
++func (d DisableWasmMsgsDecorator) checkMsgRecursive(m sdk.Msg, iters int) error {
++	if iters >= maxWrappedMessageDepth {
++		return errorsmod.Wrap(gaiaerrors.ErrNestedMessageLimitExceeded, "too many wrapped sdk messages")
++	}
++	switch m.(type) {
++	case *wasmtypes.MsgStoreCode:
++		return errorsmod.Wrap(gaiaerrors.ErrUnauthorized, "MsgStoreCode is temporarily disabled")
++	case *wasmtypes.MsgInstantiateContract:
++		return errorsmod.Wrap(gaiaerrors.ErrUnauthorized, "MsgInstantiateContract is temporarily disabled")
++	case *wasmtypes.MsgInstantiateContract2:
++		return errorsmod.Wrap(gaiaerrors.ErrUnauthorized, "MsgInstantiateContract2 is temporarily disabled")
++	case *wasmtypes.MsgStoreAndInstantiateContract:
++		return errorsmod.Wrap(gaiaerrors.ErrUnauthorized, "MsgStoreAndInstantiateContract is temporarily disabled")
++	case *wasmtypes.MsgStoreAndMigrateContract:
++		return errorsmod.Wrap(gaiaerrors.ErrUnauthorized, "MsgStoreAndMigrateContract is temporarily disabled")
++	case *authz.MsgExec:
++		msgs, err := m.(*authz.MsgExec).GetMessages()
++		if err != nil {
++			return errorsmod.Wrap(gaiaerrors.ErrUnauthorized, "cannot unmarshal authz exec msgs")
++		}
++		for _, inner := range msgs {
++			if err := d.checkMsgRecursive(inner, iters+1); err != nil {
++				return err
++			}
++		}
++	}
++	return nil
++}
