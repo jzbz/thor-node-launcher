@@ -31,8 +31,8 @@ p2pBootnodes: "enr:-J24QNz9lbrKbN4iSmmjtnr7SjUMk4zB7f1krHZcTZx-JRKZd0kA2gjufUROD
 replicaCount: 1
 
 image:
-  name: ghcr.io/base/node-reth
-  hash: 974670d3c9f7bd752106c1387a7664fcf464e3e395ec1a77369ab3a2910b1902
+  name: ghcr.io/base/node
+  hash: a3cddcd0397c2d6c7cd9b863dc515aaa91617f4859651bf53dfeb16d689f1279
   tag: ""
 
 imagePullSecrets: []
