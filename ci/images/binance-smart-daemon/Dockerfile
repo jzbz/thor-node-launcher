@@ -5,7 +5,7 @@ WORKDIR /home/bsc
 
 RUN TAG="v$(sed 's/-.*//' /version)" && \
   apt-get update && \
-  apt-get install -y --no-install-recommends ca-certificates=20250419 openssl=3.5.6-1~deb13u2 wget=1.25.0-2 unzip=6.0-29 && \
+  apt-get install -y --no-install-recommends ca-certificates=20* openssl=3.5.* wget=1.25* unzip=6.0* && \
   rm -rf /var/lib/apt/lists/* && \
   useradd --create-home bsc && \
   wget --progress=dot:giga "https://github.com/bnb-chain/bsc/releases/download/$TAG/geth_linux" && \
