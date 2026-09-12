@@ -17,5 +17,15 @@ data:
         "internal-public-account",
         "internal-public-tx-pool"
       ],
+      "apis": [
+        "avalanche",
+        "chain",
+        "net",
+        "price",
+        "subscription",
+        "tx",
+        "txpool",
+        "web3"
+      ],
       "local-txs-enabled": true
     }
