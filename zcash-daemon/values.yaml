@@ -11,7 +11,7 @@ replicaCount: 1
 
 image:
   name: zfnd/zebra
-  hash: bb2a6029db277ee3a10e951dcc0ddd36b4cbcbe0fad684746d695ee21d53fde2
+  hash: 52a67e543906c98a0ed1599e2ce3ee238fc05b40592ae26ee5914ddb6ede51e3
   tag: ""
 
 imagePullSecrets: []
