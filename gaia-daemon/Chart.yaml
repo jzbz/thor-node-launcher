@@ -4,4 +4,4 @@ description: gaia Node daemon component
 type: application
 version: 0.1.0
 
-appVersion: v28.0.0-wasmhotfix1
+appVersion: v28.2.0
