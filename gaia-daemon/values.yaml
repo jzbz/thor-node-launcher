@@ -40,6 +40,12 @@ versions:
   # Cosmos Hub proposal 1055: v28.2.0 upgrade height.
   - height: 33073000
     image: registry.gitlab.com/thorchain/devops/node-launcher:gaia-daemon-28.2.0@sha256:e727281d24a782d3fdc0718ea13cb8e903c933da040a53d2e6ca545c9365607c
+  # v28.3.0 emergency coordinated restart: chain HALTED at 33086740 (2026-09-22T11:18Z),
+  # non-gov state-breaking patch. Height = the halted block so the operator (max height <=
+  # status.height) swaps to 28.3.0 immediately on restart. Signed binary verified: tar.gz
+  # sha256 021041ef…, gpg "Cosmos-Release" E6259F169C7B913DBB75DE025395305D29B88B32.
+  - height: 33086740
+    image: registry.gitlab.com/thorchain/devops/node-launcher:gaia-daemon-28.3.0@sha256:421ee8f2522471079930e36bf8e3dade18be97a5a0269858f5c5b799c2738265
 
 replicaCount: 1
 
