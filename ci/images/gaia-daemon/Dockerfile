@@ -2,9 +2,10 @@
 # Build
 ########################################################################################
 
-# Gaia v28.2.0 (Cosmos Hub proposal 1055, upgrade height 33073000) is built against private
-# security forks of wasmd and wasmvm, so there is no public source tree to build from. The
-# Cosmos Hub team distributes a static linux/amd64 binary signed with the Gaia release key
+# Gaia v28.3.0 is an emergency, non-governance coordinated restart after Cosmos Hub halted
+# at height 33086740 (2026-09-22T11:18Z). Like v28.2.0 it is built against private security
+# forks of wasmd and wasmvm, so there is no public source tree to build from. The Cosmos Hub
+# team distributes a static linux/amd64 binary signed with the Gaia release key
 # (https://github.com/cosmos/security/tree/main/release/gaia/signing). We pin the archive
 # checksum and verify the detached signature against the vendored public key.
 
@@ -24,7 +25,7 @@ RUN gpg --batch --show-keys --with-colons cosmos-release.asc > keys.txt && \
   grep -q "^fpr:::::::::${RELEASE_SIGNING_FINGERPRINT}:$" keys.txt && \
   gpg --batch --dearmor -o cosmos-release.gpg cosmos-release.asc
 
-ARG ARCHIVE_SHA256=cad7db61da3dd34ef867dadaee118eddecc3a71bcb9ae85c1393d0eaec67ef99
+ARG ARCHIVE_SHA256=021041ef3e31477e8d10320c855c7fe7aa26ead9739c19e93621738a54dd8f4d
 RUN VERSION="$(sed 's/-.*//' /version)" && \
   BASE_URL="https://hub-security-binary-distribution.s3.us-east-2.amazonaws.com/v${VERSION}" && \
   curl -fsSL -o gaiad-linux-amd64.tar.gz "${BASE_URL}/gaiad-linux-amd64.tar.gz" && \
