@@ -122,6 +122,23 @@ data:
 
     echo "Done"
 
+  consensus.sh: |
+    #!/bin/bash
+
+    set -euo pipefail
+
+    # base-consensus panics if the L1 beacon is unreachable at startup
+    # ("Failed to load genesis time from beacon client"), so a restart that
+    # comes up before the L1 node (e.g. both on the same host) crash-loops
+    # until the beacon answers. Wait for it instead, like the image entrypoint
+    # already does for the execution client.
+    until curl -sf --max-time 10 --connect-timeout 5 -o /dev/null "${BASE_NODE_L1_BEACON%/}/eth/v1/beacon/genesis"; do
+      echo "waiting for L1 beacon to be ready"
+      sleep 5
+    done
+
+    exec ./consensus-entrypoint
+
   probe.sh: |
     #!/bin/bash
 

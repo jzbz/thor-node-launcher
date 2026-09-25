@@ -70,7 +70,7 @@ spec:
           image: {{ .Values.image.name }}:{{ .Values.image.tag | default .Chart.AppVersion }}@sha256:{{ .Values.image.hash }}
           imagePullPolicy: IfNotPresent
           command:
-            - ./consensus-entrypoint
+            - /scripts/consensus.sh
           envFrom:
             - configMapRef:
                 name: {{ include "base-daemon.fullname" . }}-env
