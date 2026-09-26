@@ -1,4 +1,7 @@
 thornode:
+  bifrost:
+    env:
+      BIFROST_CHAINS_ZEC_DISABLED: "true" # chainnet image predates ZEC scanner support
   versions:
     - height: 0
       image: registry.gitlab.com/thorchain/thornode:chainnet-3.15.0@sha256:35cfdedd48aca2c180511953b1c0aea7d85260fcb397b3033c9569c7fbc3e9da

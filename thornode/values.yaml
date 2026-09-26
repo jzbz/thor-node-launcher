@@ -238,8 +238,12 @@ bifrost:
     BIFROST_CHAINS_SOL_DISABLED: "false"
     # BIFROST_CHAINS_SOL_RPC_HOST: <enter RPC URL>
 
-    # ZEC
-    BIFROST_CHAINS_ZEC_DISABLED: "true"
+    # ZEC — ensure zebra is synced before the next churn; partial rollout can
+    # cause chain-set mismatch on new vaults (<=3.20.x, fixed upstream !5083).
+    # BIFROST_CHAINS_ZEC_BLOCK_SCANNER_START_BLOCK_HEIGHT rewinds on every
+    # restart — unset after use.
+    BIFROST_CHAINS_ZEC_DISABLED: "false"
+    BIFROST_CHAINS_ZEC_RPC_HOST: zcash-daemon:8232
 
     # XMR
     BIFROST_CHAINS_XMR_DISABLED: "true"
