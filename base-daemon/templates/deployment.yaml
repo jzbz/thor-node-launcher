@@ -28,7 +28,7 @@ spec:
       securityContext:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      terminationGracePeriodSeconds: 60
+      terminationGracePeriodSeconds: 300 # give time for graceful shutdown
       initContainers:
         - name: init
           # Runs the node image itself: the v2 snapshot restore uses the
