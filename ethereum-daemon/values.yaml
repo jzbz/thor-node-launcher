@@ -19,8 +19,8 @@ image:
     hash: abf3605177f8bdcfce436985a8054cca4ae59256323a4ffb72c56c04f3d1fadd
   prysm:
     name: gcr.io/prysmaticlabs/prysm/beacon-chain
-    tag: v7.1.8
-    hash: 31239807cbbd446aabe8e7d18e0cd50c430a290ce7906b55eb5d54c7d4e3b676
+    tag: v7.3.0
+    hash: 4ee8b261b12df97edb4391f8ba644524af2b45ef354bc16e62f46945148758b9
 
 imagePullSecrets: []
 nameOverride: ""
