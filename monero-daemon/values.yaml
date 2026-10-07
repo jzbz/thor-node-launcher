@@ -9,7 +9,7 @@ replicaCount: 1
 
 image:
   name: ghcr.io/sethforprivacy/simple-monerod
-  hash: 42863e2703fcee53b8ee937499d37d49a94e99c6122660c3b3e53d15e4a864ec
+  hash: 233f3fa6b59e5b36b2fda105ac10bc91fa5a0f3dadcff8dc657a6ced42123bd7
   tag: ""
 
 imagePullSecrets: []
@@ -33,7 +33,8 @@ wallet:
   image:
     name: ghcr.io/sethforprivacy/simple-monero-wallet-rpc
     hash: 8f3fe0fd8f43b845c434c3936ef3808f411d4f0826c0536a68a2d9bf0866c557
-    tag: ""
+    # simple-monero-wallet-rpc has no v0.18.5.3 image yet
+    tag: "v0.18.5.1"
   resources:
     requests:
       cpu: 50m
