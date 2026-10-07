@@ -103,6 +103,150 @@ command: ['echo', 'no-op']
 {{- end -}}
 
 {{/*
+Image for the keyring-init container: the newest pinned entry of the version
+ladder (or an explicit override). The script only needs `thornode keys`,
+`thornode ed25519` and jq, so any ladder image works; the newest one is the
+one the node will eventually run on, so the keyring is written in its format.
+*/}}
+{{- define "thornode.keyringInitImage" -}}
+{{- $image := default (last .Values.versions).image .Values.signer.keyringInitImage -}}
+{{- if not (contains "@sha256:" $image) -}}
+{{- fail (printf "keyring-init image must be digest-pinned, it receives the signer seed phrase: %s" $image) -}}
+{{- end -}}
+{{ $image }}
+{{- end -}}
+
+{{/*
+Script that creates the signer keyring from the mounted seed phrase before the
+thornode/bifrost container starts. Shared by both scripts ConfigMaps.
+
+Images older than 3.20.0 only honor the SIGNER_SEED_PHRASE env var, which the
+chart no longer sets (the phrase is mounted as a file instead). With neither a
+keyring nor the env var present, their create_thor_user generates a brand new
+key, so a fresh node walking the version ladder signs with a key that does not
+match the thornode-mnemonic secret -- and the operator's backup is useless.
+Creating the keyring here, from the file, makes every image on the ladder find
+an existing key and skip generation.
+*/}}
+{{- define "thornode.keyringInitScript" -}}
+#!/bin/bash
+
+set -euo pipefail
+
+: "${SIGNER_NAME:?SIGNER_NAME must be set}"
+: "${SIGNER_PASSWD:?SIGNER_PASSWD must be set}"
+: "${SIGNER_SEED_PHRASE_FILE:?SIGNER_SEED_PHRASE_FILE must be set}"
+
+die() {
+  echo "keyring-init: $*" >&2
+  exit 1
+}
+
+[ -r "$SIGNER_SEED_PHRASE_FILE" ] || die "$SIGNER_SEED_PHRASE_FILE is not readable"
+seed=$(tr -s '[:space:]' ' ' <"$SIGNER_SEED_PHRASE_FILE")
+seed="${seed#"${seed%%[![:space:]]*}"}"
+seed="${seed%"${seed##*[![:space:]]}"}"
+[ -n "$seed" ] || die "$SIGNER_SEED_PHRASE_FILE is empty"
+
+# Only available from 3.20.0 on; the dry-run recover below rejects garbage on
+# older images anyway. A 24-word phrase with an invalid checksum passes here
+# (legacy compatibility) but cannot be recovered by the SDK, see below.
+seed_validated=0
+if thornode validate-seed-phrase --help >/dev/null 2>&1; then
+  if ! out=$(printf '%s' "$seed" | thornode validate-seed-phrase 2>&1); then
+    die "seed phrase is not a valid BIP39 mnemonic: $(tail -1 <<<"$out")"
+  fi
+  seed_validated=1
+  # A short or legacy phrase passes with a warning.
+  [ -z "$out" ] || echo "keyring-init: $out"
+fi
+
+# Address the seed phrase stands for, derived without touching the keyring.
+# Keep the error: a legacy phrase accepted above is rejected here.
+derive_err=$(mktemp)
+expected=$(printf '%s\n' "$seed" | thornode keys add "$SIGNER_NAME" --recover --dry-run --output json 2>"$derive_err" | jq -r '.address' || true)
+derive_msg=""
+if [ -z "$expected" ] || [ "$expected" = "null" ]; then
+  expected=""
+  derive_msg="cannot derive an address from the seed phrase: $(tail -1 "$derive_err" 2>/dev/null)"
+fi
+rm -f "$derive_err"
+
+# Apply signer.seedPhraseMismatch: fail (default) or warn.
+policy() {
+  echo "keyring-init: $1" >&2
+  [ "${SIGNER_SEED_PHRASE_MISMATCH:-fail}" = "warn" ] && return 0
+  die "refusing to start: $1 (set signer.seedPhraseMismatch=warn to override)"
+}
+
+mismatch() {
+  {
+    echo "keyring-init: $1"
+    echo "keyring-init: The node signs with a key that is not derived from the stored mnemonic,"
+    echo "keyring-init: so the mnemonic is NOT a valid backup of this node. If the node has never"
+    echo "keyring-init: bonded, delete the keyring-file directories of both thornode and bifrost"
+    echo "keyring-init: and restart to recover from the stored mnemonic. Otherwise export the"
+    echo "keyring-init: keys before touching anything."
+  } >&2
+  policy "keyring does not match the seed phrase"
+}
+
+# ed25519 pubkey the seed phrase stands for, derived in a throwaway keyring in
+# the container's ephemeral filesystem so the real keyring is only read.
+expected_ed25519() {
+  local tmp
+  tmp=$(mktemp -d)
+  printf '%s\n%s\n' "$SIGNER_PASSWD" "$SIGNER_PASSWD" | HOME="$tmp" thornode keys add scratch --keyring-backend file >/dev/null 2>&1 || true
+  printf '%s\n' "$seed" | HOME="$tmp" thornode ed25519 2>/dev/null || true
+  rm -rf "$tmp"
+}
+
+if actual=$(echo "$SIGNER_PASSWD" | thornode keys show "$SIGNER_NAME" -a --keyring-backend file 2>/dev/null); then
+  if [ -z "$expected" ]; then
+    echo "keyring-init: WARNING: $derive_msg" >&2
+    echo "keyring-init: existing '$SIGNER_NAME' keyring ($actual) left unverified"
+    exit 0
+  fi
+  if [ "$actual" != "$expected" ]; then
+    mismatch "existing '$SIGNER_NAME' keyring address $actual does NOT match the seed phrase address $expected."
+    exit 0
+  fi
+  echo "keyring-init: existing '$SIGNER_NAME' keyring matches the seed phrase ($actual)"
+  # The ed25519 entry is created after the secp256k1 one; make sure an
+  # earlier interrupted run did not leave it missing, then verify it too.
+  if ! ed_actual=$(thornode ed25519 </dev/null 2>/dev/null); then
+    echo "keyring-init: adding the missing ed25519 key from the seed phrase"
+    ed_actual=$(printf '%s\n' "$seed" | thornode ed25519)
+  fi
+  ed_expected=$(expected_ed25519)
+  if [ -z "$ed_expected" ]; then
+    policy "could not derive the ed25519 key from the seed phrase, existing ed25519 key $ed_actual left unverified"
+  elif [ "$ed_actual" != "$ed_expected" ]; then
+    mismatch "existing ed25519 key $ed_actual does NOT match the seed phrase's $ed_expected."
+  fi
+  exit 0
+fi
+
+if [ -z "$expected" ]; then
+  # No keyring and the phrase cannot be recovered. For a phrase thornode itself
+  # accepts (legacy checksum) no image can create the keyring from it either;
+  # leave the volume alone so the operator can bring the node's keyring-file
+  # directory over, which the next start then checks as far as it can.
+  # Anything else is fatal.
+  [ "$seed_validated" = 1 ] || die "$derive_msg"
+  echo "keyring-init: WARNING: $derive_msg" >&2
+  echo "keyring-init: WARNING: no keyring created; copy this node's keyring-file directory onto the volume before it bonds" >&2
+  exit 0
+fi
+echo "keyring-init: creating '$SIGNER_NAME' keyring from the seed phrase"
+printf '%s\n%s\n%s\n' "$seed" "$SIGNER_PASSWD" "$SIGNER_PASSWD" | thornode keys add "$SIGNER_NAME" --recover --keyring-backend file >/dev/null
+printf '%s\n' "$seed" | thornode ed25519 >/dev/null
+actual=$(echo "$SIGNER_PASSWD" | thornode keys show "$SIGNER_NAME" -a --keyring-backend file)
+[ "$actual" = "$expected" ] || die "created keyring address $actual does not match seed phrase address $expected"
+echo "keyring-init: created '$SIGNER_NAME' keyring ($actual)"
+{{- end -}}
+
+{{/*
 RPC Port
 */}}
 {{- define "thornode.rpc" -}}

@@ -14,6 +14,12 @@ signer:
   password: password
   mnemonicSecret: ""
   passwordSecret: ""
+  # Image for the keyring-init containers; defaults to the newest entry of
+  # `versions`.
+  keyringInitImage: ""
+  # What keyring-init does when an existing keyring does not match the seed
+  # phrase: "fail" (refuse to start) or "warn" (log and continue).
+  seedPhraseMismatch: fail
 
 peer:
 peerApi:

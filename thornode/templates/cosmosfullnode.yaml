@@ -58,6 +58,43 @@ spec:
           - name: vol-chain-home
             mountPath: /home/operator/cosmos
 
+      {{- if and (ne .Values.type "fullnode") (default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret) }}
+      # Create the signer keyring from the seed phrase before any (possibly
+      # pre-3.20.0) image on the version ladder gets a chance to generate one.
+      - name: keyring-init
+        image: {{ include "thornode.keyringInitImage" . }}
+        imagePullPolicy: IfNotPresent
+        {{- include "thornode.rootSecurityContext" . | nindent 8 }}
+        command: ['/kube-scripts/keyring-init.sh']
+        env:
+          - name: HOME
+            value: /home/operator/cosmos
+          - name: SIGNER_NAME
+            value: {{ .Values.signer.name }}
+          - name: SIGNER_PASSWD
+            {{- if default .Values.signer.passwordSecret .Values.global.passwordSecret }}
+            valueFrom:
+              secretKeyRef:
+                name: {{ default .Values.signer.passwordSecret .Values.global.passwordSecret }}
+                key: password
+            {{- else}}
+            value: {{ .Values.signer.password }}
+            {{- end }}
+          - name: SIGNER_SEED_PHRASE_FILE
+            value: /run/secrets/signer-seed-phrase
+          - name: SIGNER_SEED_PHRASE_MISMATCH
+            value: {{ .Values.signer.seedPhraseMismatch | quote }}
+        volumeMounts:
+          - name: vol-chain-home
+            mountPath: /home/operator/cosmos
+          - name: scripts
+            mountPath: /kube-scripts/
+          - name: signer-seed-phrase
+            mountPath: /run/secrets/signer-seed-phrase
+            subPath: signer-seed-phrase
+            readOnly: true
+      {{- end }}
+
       # Disable cosmos-operator config-overlay feature for now.
       - name: genesis-init
         {{- include "thornode.noopBusybox" . | nindent 8 }}
@@ -275,6 +312,44 @@ spec:
               sysctl -w net.ipv4.tcp_keepalive_probes=3
           securityContext:
             privileged: true
+        {{- if default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret }}
+        # Bifrost has its own keyring on its own volume; see keyring-init on the
+        # thornode pod. Runs before init-thorchain: it needs no API.
+        - name: init-keyring
+          image: {{ include "thornode.keyringInitImage" . }}
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            {{- toYaml .Values.bifrost.securityContext | nindent 12 }}
+          command: ['/scripts/keyring-init.sh']
+          env:
+            - name: HOME
+              value: /root
+            - name: SIGNER_NAME
+              value: {{ .Values.signer.name }}
+            - name: SIGNER_PASSWD
+              {{- if default .Values.signer.passwordSecret .Values.global.passwordSecret }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ default .Values.signer.passwordSecret .Values.global.passwordSecret }}
+                  key: password
+              {{- else}}
+              value: {{ .Values.signer.password }}
+              {{- end }}
+            - name: SIGNER_SEED_PHRASE_FILE
+              value: /run/secrets/signer-seed-phrase
+            - name: SIGNER_SEED_PHRASE_MISMATCH
+              value: {{ .Values.signer.seedPhraseMismatch | quote }}
+          volumeMounts:
+            - mountPath: /root/.thornode
+              name: data
+              subPath: thornode
+            - name: scripts
+              mountPath: /scripts
+            - name: signer-seed-phrase
+              mountPath: /run/secrets/signer-seed-phrase
+              subPath: signer-seed-phrase
+              readOnly: true
+        {{- end }}
         - name: init-thorchain
           image: busybox:{{ .Values.global.images.busybox.tag }}@sha256:{{ .Values.global.images.busybox.hash }}
           imagePullPolicy: IfNotPresent

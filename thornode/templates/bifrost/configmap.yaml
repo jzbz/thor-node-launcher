@@ -3,6 +3,11 @@ kind: ConfigMap
 metadata:
   name: {{ include "bifrost.fullname" . }}-scripts
 data:
+  keyring-init.sh: |
+    {{- /* nindent would turn the script's blank lines into whitespace-only lines, which yamllint rejects */ -}}
+    {{- $script := include "thornode.keyringInitScript" . | nindent 4 }}
+    {{- regexReplaceAll "(?m)^ +$" $script "" }}
+
   external-ip.sh: |
     #!/bin/bash
     # ./external-ip.sh <host_network> <service_name> <config_map>

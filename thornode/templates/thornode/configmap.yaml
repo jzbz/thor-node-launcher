@@ -22,11 +22,18 @@ data:
       sleep 2
     done
 
+  keyring-init.sh: |
+    {{- /* nindent would turn the script's blank lines into whitespace-only lines, which yamllint rejects */ -}}
+    {{- $script := include "thornode.keyringInitScript" . | nindent 4 }}
+    {{- regexReplaceAll "(?m)^ +$" $script "" }}
+
   set-node-keys.sh: |
     #!/bin/sh
 
     NODE_PUB_KEY=$(echo "$SIGNER_PASSWD" | thornode keys show thorchain --pubkey --keyring-backend file | thornode pubkey)
-    NODE_PUB_KEY_ED25519=$(printf "%s\n" "$SIGNER_SEED_PHRASE" | thornode ed25519)
+    # The seed phrase is a file mount, not an env var; `thornode ed25519` only
+    # reads it when the ed25519 key is not in the keyring yet.
+    NODE_PUB_KEY_ED25519=$(thornode ed25519 <"${SIGNER_SEED_PHRASE_FILE:-/dev/null}")
     VALIDATOR=$(thornode tendermint show-validator | thornode pubkey --bech cons)
     printf "%s\n%s\n" "$SIGNER_PASSWD" "$SIGNER_PASSWD" | thornode tx thorchain set-node-keys "$NODE_PUB_KEY" "$NODE_PUB_KEY_ED25519" "$VALIDATOR" --from "$SIGNER_NAME" --keyring-backend file --chain-id "$CHAIN_ID" --yes --gas auto --gas-adjustment 2 --node "tcp://localhost:$THORNODE_SERVICE_PORT_RPC"
 
