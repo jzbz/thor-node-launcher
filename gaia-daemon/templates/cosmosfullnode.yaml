@@ -15,6 +15,11 @@ spec:
     network: mainnet
     chainID: cosmoshub-4
     binary: /gaiad
+    # The operator's clean-init step does not actually empty $HOME/.tmp, so when
+    # the init containers re-run in the same pod (node reboot, kubelet restart)
+    # "gaiad init" fails on the leftover genesis.json and chain-init crashloops.
+    additionalInitArgs:
+      - --overwrite
     genesisURL: {{ .Values.genesisURL }}
     snapshotURL: {{ .Values.snapshotURL }}
     addrbookURL: {{ .Values.addrbookURL }}
