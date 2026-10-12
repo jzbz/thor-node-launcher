@@ -2,10 +2,10 @@
 # Build
 ########################################################################################
 
-# Gaia v28.1.1 is the public release of the gaia build the Cosmos Hub validator set ran
-# from halt-height 32830000 until the v28.2.0 software upgrade (33073000), unpublished at the
-# time as "v28.1.0" (CosmWasm code upload and contract instantiation disabled). It replaces the
-# reverse-engineered gaia-daemon-28.0.0-wasmhotfix2 image for that range of the version map.
+# Gaia v28.3.1 is the public release of the v28.3.0 security build the Cosmos Hub validator
+# set has run since the emergency coordinated restart at height 33086740 (one-time bank
+# balance migration at 33086741). It replaces the gaia-daemon-28.3.0 image, which was only
+# distributed as a signed binary with no public source tree, at the tip of the version map.
 # The release ships a static linux/amd64 binary signed with the Gaia release key
 # (https://github.com/cosmos/security/tree/main/release/gaia/signing). We pin the archive
 # checksum and verify the detached signature against the vendored public key.
@@ -30,7 +30,7 @@ RUN gpg --batch --show-keys --with-colons cosmos-release.asc > keys.txt && \
   grep -q "^fpr:::::::::${RELEASE_SIGNING_FINGERPRINT}:$" keys.txt && \
   gpg --batch --dearmor -o cosmos-release.gpg cosmos-release.asc
 
-ARG ARCHIVE_SHA256=991565c4b5273aaf1b5accfbc3d5d9c19e379af072c4f08d74d65166699b4f7d
+ARG ARCHIVE_SHA256=41cf7dc80142d25cea29599f60bfdffabb13f6800fc45f9d0e3d39761a8ea125
 RUN VERSION="$(sed 's/-.*//' /version)" && \
   BASE_URL="https://github.com/cosmos/gaia/releases/download/v${VERSION}" && \
   curl -fsSL -o gaiad-linux-amd64.tar.gz "${BASE_URL}/gaiad-linux-amd64.tar.gz" && \
