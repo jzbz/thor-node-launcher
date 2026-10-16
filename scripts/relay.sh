@@ -2,6 +2,17 @@
 
 source ./scripts/core.sh
 
+# A message can carry file attachments for the devs. They are posted to the
+# same public channel, so each file is age-encrypted on this machine to the
+# dev recipients pinned in RELAY_RECIPIENTS: the relay host, Discord and other
+# readers only ever see ciphertext. The signed message carries each file's
+# sha256 and size; the relay accepts only uploads that match.
+RELAY_RECIPIENTS=./scripts/relay-recipients.txt
+NODE_RELAY_URL=${NODE_RELAY_URL:-https://node-relay-bot.herokuapp.com}
+MAX_ATTACHMENT_BYTES=$((8 * 1024 * 1024))
+MAX_ATTACHMENTS=5
+MANIFEST_HEADER="[relay-attachments v1]"
+
 get_node_info_short
 get_discord_channel
 get_discord_message
@@ -23,8 +34,93 @@ ask_confirmation() {
   done
 }
 
+sha256_of() {
+  if command -v sha256sum >/dev/null; then
+    sha256sum "$1" | cut -d' ' -f1
+  else
+    shasum -a 256 "$1" | cut -d' ' -f1
+  fi
+}
+
+# Check age is installed and every pinned recipient is a valid age public key.
+verify_age_recipients() {
+  command -v age >/dev/null || die "age is required for attachments: https://github.com/FiloSottile/age#installation"
+  [ -f "$RELAY_RECIPIENTS" ] || die "missing $RELAY_RECIPIENTS"
+
+  local recipients
+  recipients=$(grep -v '^[[:space:]]*\(#\|$\)' "$RELAY_RECIPIENTS" || true)
+  [ -n "$recipients" ] || die "no recipients in $RELAY_RECIPIENTS: the devs have not published an age key yet"
+
+  local r
+  while read -r r; do
+    [[ $r =~ ^age1[02-9ac-hj-np-z]{58}$ ]] || die "invalid age recipient in $RELAY_RECIPIENTS: $r"
+    # age checks the bech32 checksum and key encoding
+    age -r "$r" </dev/null >/dev/null 2>&1 || die "age rejected recipient in $RELAY_RECIPIENTS: $r"
+  done <<<"$recipients"
+
+  echo "=> Attachments will be encrypted to:"
+  while read -r r; do echo "     $r"; done <<<"$recipients"
+}
+
+# Encrypt each file into $ATTACH_DIR and build the signed manifest.
+prepare_attachments() {
+  [ ${#FILES[@]} -le $MAX_ATTACHMENTS ] || die "at most $MAX_ATTACHMENTS attachments"
+  verify_age_recipients
+
+  ATTACH_DIR=$(mktemp -d)
+  trap 'rm -rf "$ATTACH_DIR"' EXIT
+  MANIFEST=""
+  ATTACH_SHAS=()
+  ATTACH_PATHS=()
+
+  local f name out sha size
+  for f in "${FILES[@]}"; do
+    [[ -f $f && -r $f ]] || die "not a readable file: $f"
+    name=$(basename "$f" | tr -c 'A-Za-z0-9._\n-' '_' | sed 's/^[^A-Za-z0-9]*//' | cut -c1-90)
+    [ -n "$name" ] || name=attachment
+    name="$name.age"
+    out="$ATTACH_DIR/$name"
+    [ ! -e "$out" ] || die "two attachments share the name $name"
+
+    age -R "$RELAY_RECIPIENTS" -o "$out" "$f" || die "age failed to encrypt $f"
+    size=$(wc -c <"$out" | tr -d ' ')
+    [ "$size" -le $MAX_ATTACHMENT_BYTES ] || die "$f is $size bytes encrypted; the limit is $MAX_ATTACHMENT_BYTES (compress it first)"
+    sha=$(sha256_of "$out")
+
+    MANIFEST+="$sha $size $name"$'\n'
+    ATTACH_SHAS+=("$sha")
+    ATTACH_PATHS+=("$out")
+    echo "     $f -> $name ($size bytes, sha256 $sha)"
+  done
+}
+
+upload_attachments() {
+  local upload_id=$1 i
+  for i in "${!ATTACH_PATHS[@]}"; do
+    echo "=> Uploading $(basename "${ATTACH_PATHS[$i]}")"
+    curl -sS --fail-with-body --max-time 300 \
+      -H 'Content-Type: application/octet-stream' \
+      --data-binary @"${ATTACH_PATHS[$i]}" \
+      "$NODE_RELAY_URL/upload/$upload_id/${ATTACH_SHAS[$i]}" || die "upload failed; the message was posted without this file"
+    echo
+  done
+}
+
 # trim leanding and trailing whitesapce
 DISCORD_MESSAGE=$(echo "${DISCORD_MESSAGE}" | sed 's/^[[:blank:]]*//;s/[[:blank:]]*$//')
+
+FILES=()
+# RELAY_FILES set (even empty) skips the prompt
+if [ -n "${RELAY_FILES+set}" ]; then
+  read -r -a FILES <<<"$RELAY_FILES"
+else
+  read -r -a FILES -p "=> Attach files for the devs, encrypted (space-separated paths, empty for none): "
+fi
+if [ ${#FILES[@]} -gt 0 ]; then
+  warn "Attachments are posted publicly in #$DISCORD_CHANNEL. Only the devs can decrypt them, but everyone sees your node, the message text, and each file's name and size. Rename files whose names say too much."
+  warn "The devs will read everything in the files: check logs for secrets (e.g. RPC URLs with API tokens) first."
+  prepare_attachments
+fi
 
 echo "Confirm Message: '${DISCORD_MESSAGE}'"
 ask_confirmation
@@ -34,4 +130,23 @@ if [[ -z ${DISCORD_MESSAGE} ]]; then
   exit 1
 fi
 
-thornode_exec /kube-scripts/retry.sh /kube-scripts/relay.sh "$DISCORD_CHANNEL" "$DISCORD_MESSAGE"
+[ ${#DISCORD_MESSAGE} -le 1024 ] || die "message is ${#DISCORD_MESSAGE} characters; the limit is 1024"
+TEXT=$DISCORD_MESSAGE
+if [ ${#FILES[@]} -gt 0 ]; then
+  TEXT+=$'\n\n'"$MANIFEST_HEADER"$'\n'"$MANIFEST"
+fi
+[ ${#TEXT} -le 2000 ] || die "message plus attachment list is ${#TEXT} characters; the limit is 2000"
+
+if [ ${#FILES[@]} -eq 0 ]; then
+  thornode_exec /kube-scripts/retry.sh /kube-scripts/relay.sh "$DISCORD_CHANNEL" "$TEXT"
+  exit
+fi
+
+# the CLI prints the relay's JSON reply as a quoted string; strip CRs and
+# backslashes (octal 134) so the reply parses as plain JSON
+RELAY_REPLY=$(thornode_exec /kube-scripts/retry.sh /kube-scripts/relay.sh "$DISCORD_CHANNEL" "$TEXT" | tr -d '\r\134')
+echo "$RELAY_REPLY"
+UPLOAD_ID=$(echo "$RELAY_REPLY" | grep -o '"upload_id": *"[0-9a-f-]*"' | sed 's/.*"\([0-9a-f-]*\)"$/\1/')
+[ -n "$UPLOAD_ID" ] || die "the relay did not accept the message; no files were sent"
+upload_attachments "$UPLOAD_ID"
+echo "=> Message and ${#FILES[@]} attachment(s) relayed"

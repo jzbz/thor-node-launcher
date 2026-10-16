@@ -1,0 +1,10 @@
+# age recipients for `make relay` file attachments.
+#
+# Attachments are posted to public Discord channels, so each file is encrypted
+# to every recipient listed here before it leaves the operator's machine; the
+# relay bot, Discord and other readers only see ciphertext. Each line is an age
+# X25519 public key (age1...), generated with `age-keygen`, held by a THORChain
+# dev. Changes to this file must go through a reviewed MR: it is the trust
+# anchor that decides who can read operator attachments.
+#
+# One recipient per line; blank lines and lines starting with # are ignored.

@@ -169,6 +169,31 @@ Please do not spam the Discord channels. Attempts to collude or otherwise abuse 
 make relay
 ```
 
+### Attaching files for the devs
+
+`make relay` can attach up to 5 files (logs, heap profiles, configs) instead of
+a pastebin link. Requires [age](https://github.com/FiloSottile/age#installation).
+
+- Each file is encrypted on your machine to the dev keys pinned in
+  `scripts/relay-recipients.txt`, then posted as a reply to your message. Only
+  the devs can decrypt it; the relay bot, Discord and other readers see
+  ciphertext.
+- The message is signed with your node key and lists each encrypted file's
+  sha256 and size, so the devs know which node sent the files and the relay
+  cannot swap them.
+- The channel is public: everyone sees your node, the message text, and each
+  file's name and size. Rename files whose names say too much.
+- Files are limited to 8 MiB each after encryption: compress large logs first.
+  Posts and attachments are deleted after a week.
+- Check files for secrets before sending, e.g. chain RPC URLs that carry an API
+  token.
+
+```bash
+make relay
+# or non-interactively choose the files:
+RELAY_FILES="bifrost.log thornode-heap.pb.gz" make relay
+```
+
 ## Destroy THORNode
 
 To fully destroy the running node and all services, run that command:
