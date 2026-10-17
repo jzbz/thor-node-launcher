@@ -169,7 +169,7 @@ Please do not spam the Discord channels. Attempts to collude or otherwise abuse 
 make relay
 ```
 
-### Attaching files for the devs
+## Attaching files for the devs
 
 `make relay` can attach up to 5 files (logs, heap profiles, configs) instead of
 a pastebin link. Requires [age](https://github.com/FiloSottile/age#installation).

@@ -45,11 +45,11 @@ sha256_of() {
 # Check age is installed and every pinned recipient is a valid age public key.
 verify_age_recipients() {
   command -v age >/dev/null || die "age is required for attachments: https://github.com/FiloSottile/age#installation"
-  [ -f "$RELAY_RECIPIENTS" ] || die "missing $RELAY_RECIPIENTS"
+  [[ -f "$RELAY_RECIPIENTS" ]] || die "missing $RELAY_RECIPIENTS"
 
   local recipients
   recipients=$(grep -v '^[[:space:]]*\(#\|$\)' "$RELAY_RECIPIENTS" || true)
-  [ -n "$recipients" ] || die "no recipients in $RELAY_RECIPIENTS: the devs have not published an age key yet"
+  [[ -n "$recipients" ]] || die "no recipients in $RELAY_RECIPIENTS: the devs have not published an age key yet"
 
   local r
   while read -r r; do
@@ -64,7 +64,7 @@ verify_age_recipients() {
 
 # Encrypt each file into $ATTACH_DIR and build the signed manifest.
 prepare_attachments() {
-  [ ${#FILES[@]} -le $MAX_ATTACHMENTS ] || die "at most $MAX_ATTACHMENTS attachments"
+  [[ ${#FILES[@]} -le "$MAX_ATTACHMENTS" ]] || die "at most $MAX_ATTACHMENTS attachments"
   verify_age_recipients
 
   ATTACH_DIR=$(mktemp -d)
@@ -77,14 +77,14 @@ prepare_attachments() {
   for f in "${FILES[@]}"; do
     [[ -f $f && -r $f ]] || die "not a readable file: $f"
     name=$(basename "$f" | tr -c 'A-Za-z0-9._\n-' '_' | sed 's/^[^A-Za-z0-9]*//' | cut -c1-90)
-    [ -n "$name" ] || name=attachment
+    [[ -n "$name" ]] || name=attachment
     name="$name.age"
     out="$ATTACH_DIR/$name"
-    [ ! -e "$out" ] || die "two attachments share the name $name"
+    [[ ! -e "$out" ]] || die "two attachments share the name $name"
 
     age -R "$RELAY_RECIPIENTS" -o "$out" "$f" || die "age failed to encrypt $f"
     size=$(wc -c <"$out" | tr -d ' ')
-    [ "$size" -le $MAX_ATTACHMENT_BYTES ] || die "$f is $size bytes encrypted; the limit is $MAX_ATTACHMENT_BYTES (compress it first)"
+    [[ "$size" -le "$MAX_ATTACHMENT_BYTES" ]] || die "$f is $size bytes encrypted; the limit is $MAX_ATTACHMENT_BYTES (compress it first)"
     sha=$(sha256_of "$out")
 
     MANIFEST+="$sha $size $name"$'\n'
@@ -111,12 +111,12 @@ DISCORD_MESSAGE=$(echo "${DISCORD_MESSAGE}" | sed 's/^[[:blank:]]*//;s/[[:blank:
 
 FILES=()
 # RELAY_FILES set (even empty) skips the prompt
-if [ -n "${RELAY_FILES+set}" ]; then
+if [[ -n "${RELAY_FILES+set}" ]]; then
   read -r -a FILES <<<"$RELAY_FILES"
 else
   read -r -a FILES -p "=> Attach files for the devs, encrypted (space-separated paths, empty for none): "
 fi
-if [ ${#FILES[@]} -gt 0 ]; then
+if [[ ${#FILES[@]} -gt 0 ]]; then
   warn "Attachments are posted publicly in #$DISCORD_CHANNEL. Only the devs can decrypt them, but everyone sees your node, the message text, and each file's name and size. Rename files whose names say too much."
   warn "The devs will read everything in the files: check logs for secrets (e.g. RPC URLs with API tokens) first."
   prepare_attachments
@@ -130,14 +130,14 @@ if [[ -z ${DISCORD_MESSAGE} ]]; then
   exit 1
 fi
 
-[ ${#DISCORD_MESSAGE} -le 1024 ] || die "message is ${#DISCORD_MESSAGE} characters; the limit is 1024"
+[[ ${#DISCORD_MESSAGE} -le 1024 ]] || die "message is ${#DISCORD_MESSAGE} characters; the limit is 1024"
 TEXT=$DISCORD_MESSAGE
-if [ ${#FILES[@]} -gt 0 ]; then
+if [[ ${#FILES[@]} -gt 0 ]]; then
   TEXT+=$'\n\n'"$MANIFEST_HEADER"$'\n'"$MANIFEST"
 fi
-[ ${#TEXT} -le 2000 ] || die "message plus attachment list is ${#TEXT} characters; the limit is 2000"
+[[ ${#TEXT} -le 2000 ]] || die "message plus attachment list is ${#TEXT} characters; the limit is 2000"
 
-if [ ${#FILES[@]} -eq 0 ]; then
+if [[ ${#FILES[@]} -eq 0 ]]; then
   thornode_exec /kube-scripts/retry.sh /kube-scripts/relay.sh "$DISCORD_CHANNEL" "$TEXT"
   exit
 fi
@@ -147,6 +147,6 @@ fi
 RELAY_REPLY=$(thornode_exec /kube-scripts/retry.sh /kube-scripts/relay.sh "$DISCORD_CHANNEL" "$TEXT" | tr -d '\r\134')
 echo "$RELAY_REPLY"
 UPLOAD_ID=$(echo "$RELAY_REPLY" | grep -o '"upload_id": *"[0-9a-f-]*"' | sed 's/.*"\([0-9a-f-]*\)"$/\1/')
-[ -n "$UPLOAD_ID" ] || die "the relay did not accept the message; no files were sent"
+[[ -n "$UPLOAD_ID" ]] || die "the relay did not accept the message; no files were sent"
 upload_attachments "$UPLOAD_ID"
 echo "=> Message and ${#FILES[@]} attachment(s) relayed"
