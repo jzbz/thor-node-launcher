@@ -8,6 +8,8 @@ source ./scripts/core.sh
 # readers only ever see ciphertext. The signed message carries each file's
 # sha256 and size; the relay accepts only uploads that match.
 RELAY_RECIPIENTS=./scripts/relay-recipients.txt
+# Both the signed message (sent by the thornode CLI in the pod) and the uploads
+# (sent from here) must reach the same relay, so the CLI gets this URL too.
 NODE_RELAY_URL=${NODE_RELAY_URL:-https://node-relay-bot.herokuapp.com}
 MAX_ATTACHMENT_BYTES=$((8 * 1024 * 1024))
 MAX_ATTACHMENTS=5
@@ -110,8 +112,13 @@ upload_attachments() {
 DISCORD_MESSAGE=$(echo "${DISCORD_MESSAGE}" | sed 's/^[[:blank:]]*//;s/[[:blank:]]*$//')
 
 FILES=()
-# RELAY_FILES set (even empty) skips the prompt
-if [[ -n ${RELAY_FILES+set} ]]; then
+RECIPIENT_COUNT=$(grep -c -v '^[[:space:]]*\(#\|$\)' "$RELAY_RECIPIENTS" 2>/dev/null || true)
+if [[ ${RECIPIENT_COUNT:-0} -eq 0 ]]; then
+  # attachments stay off until the devs publish their age keys
+  [[ -z ${RELAY_FILES-} ]] || die "attachments are disabled: no dev age keys in $RELAY_RECIPIENTS yet"
+  echo "=> Attachments are disabled until the devs publish their age keys in $RELAY_RECIPIENTS; sending text only."
+elif [[ -n ${RELAY_FILES+set} ]]; then
+  # RELAY_FILES set (even empty) skips the prompt
   read -r -a FILES <<<"$RELAY_FILES"
 else
   read -r -a FILES -p "=> Attach files for the devs, encrypted (space-separated paths, empty for none): "
@@ -138,13 +145,13 @@ fi
 [[ ${#TEXT} -le 2000 ]] || die "message plus attachment list is ${#TEXT} characters; the limit is 2000"
 
 if [[ ${#FILES[@]} -eq 0 ]]; then
-  thornode_exec /kube-scripts/retry.sh /kube-scripts/relay.sh "$DISCORD_CHANNEL" "$TEXT"
+  thornode_exec env THOR_NODE_RELAY_URL="$NODE_RELAY_URL" /kube-scripts/retry.sh /kube-scripts/relay.sh "$DISCORD_CHANNEL" "$TEXT"
   exit
 fi
 
 # the CLI prints the relay's JSON reply as a quoted string; strip CRs and
 # backslashes (octal 134) so the reply parses as plain JSON
-RELAY_REPLY=$(thornode_exec /kube-scripts/retry.sh /kube-scripts/relay.sh "$DISCORD_CHANNEL" "$TEXT" | tr -d '\r\134')
+RELAY_REPLY=$(thornode_exec env THOR_NODE_RELAY_URL="$NODE_RELAY_URL" /kube-scripts/retry.sh /kube-scripts/relay.sh "$DISCORD_CHANNEL" "$TEXT" | tr -d '\r\134')
 echo "$RELAY_REPLY"
 UPLOAD_ID=$(echo "$RELAY_REPLY" | grep -o '"upload_id": *"[0-9a-f-]*"' | sed 's/.*"\([0-9a-f-]*\)"$/\1/')
 [[ -n $UPLOAD_ID ]] || die "the relay did not accept the message; no files were sent"

@@ -174,13 +174,19 @@ make relay
 `make relay` can attach up to 5 files (logs, heap profiles, configs) instead of
 a pastebin link. Requires [age](https://github.com/FiloSottile/age#installation).
 
+Attachments are enabled once the devs' age keys are published in
+`scripts/relay-recipients.txt`. Until then `make relay` sends text only and
+does not ask for files.
+
 - Each file is encrypted on your machine to the dev keys pinned in
   `scripts/relay-recipients.txt`, then posted as a reply to your message. Only
   the devs can decrypt it; the relay bot, Discord and other readers see
   ciphertext.
 - The message is signed with your node key and lists each encrypted file's
-  sha256 and size, so the devs know which node sent the files and the relay
-  cannot swap them.
+  sha256 and size. The relay checks the signature, so the devs know which node
+  sent the files, and accepts only uploads that match the signed list. The devs
+  see the relay's post, not the signed message, so this check relies on the
+  relay itself being trustworthy.
 - The channel is public: everyone sees your node, the message text, and each
   file's name and size. Rename files whose names say too much.
 - Files are limited to 8 MiB each after encryption: compress large logs first.
