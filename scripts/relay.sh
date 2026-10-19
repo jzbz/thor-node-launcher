@@ -46,24 +46,28 @@ sha256_of() {
   fi
 }
 
-# Check age is installed and every pinned recipient is a valid age public key.
+# Check age and curl are installed and every pinned recipient is a valid age
+# public key. Encryption uses exactly the keys checked here (AGE_ARGS), not a
+# second parse of the file by age.
 verify_age_recipients() {
   command -v age >/dev/null || die "age is required for attachments: https://github.com/FiloSottile/age#installation"
+  command -v curl >/dev/null || die "curl is required for attachments"
   [[ -f $RELAY_RECIPIENTS ]] || die "missing $RELAY_RECIPIENTS"
 
   local recipients
-  recipients=$(grep -v '^[[:space:]]*\(#\|$\)' "$RELAY_RECIPIENTS" || true)
+  recipients=$(grep -v '^[[:space:]]*\(#\|$\)' "$RELAY_RECIPIENTS" | tr -d '\r' || true)
   [[ -n $recipients ]] || die "no recipients in $RELAY_RECIPIENTS: the devs have not published an age key yet"
 
   local r
+  AGE_ARGS=()
+  echo "=> Attachments will be encrypted to:"
   while read -r r; do
     [[ $r =~ ^age1[02-9ac-hj-np-z]{58}$ ]] || die "invalid age recipient in $RELAY_RECIPIENTS: $r"
     # age checks the bech32 checksum and key encoding
     age -r "$r" </dev/null >/dev/null 2>&1 || die "age rejected recipient in $RELAY_RECIPIENTS: $r"
+    AGE_ARGS+=(-r "$r")
+    echo "     $r"
   done <<<"$recipients"
-
-  echo "=> Attachments will be encrypted to:"
-  while read -r r; do echo "     $r"; done <<<"$recipients"
 }
 
 # Encrypt each file into $ATTACH_DIR and build the signed manifest.
@@ -79,6 +83,7 @@ prepare_attachments() {
 
   local f name out sha size
   for f in "${FILES[@]}"; do
+    f=${f/#\~/${HOME}}
     [[ -f $f && -r $f ]] || die "not a readable file: $f"
     name=$(basename "$f" | tr -c 'A-Za-z0-9._\n-' '_' | sed 's/^[^A-Za-z0-9]*//' | cut -c1-90)
     [[ -n $name ]] || name=attachment
@@ -86,7 +91,7 @@ prepare_attachments() {
     out="$ATTACH_DIR/$name"
     [[ ! -e $out ]] || die "two attachments share the name $name"
 
-    age -R "$RELAY_RECIPIENTS" -o "$out" "$f" || die "age failed to encrypt $f"
+    age "${AGE_ARGS[@]}" -o "$out" "$f" || die "age failed to encrypt $f"
     size=$(wc -c <"$out" | tr -d ' ')
     [[ $size -le $MAX_ATTACHMENT_BYTES ]] || die "$f is $size bytes encrypted; the limit is $MAX_ATTACHMENT_BYTES (compress it first)"
     sha=$(sha256_of "$out")
@@ -98,15 +103,26 @@ prepare_attachments() {
   done
 }
 
+# The relay keeps each file pending for 15 minutes and lets a failed post be
+# retried, so retry on no response or a 5xx. -w reports the HTTP status
+# (--fail-with-body needs curl 7.76+, newer than some operator hosts have).
 upload_attachments() {
-  local upload_id=$1 i
+  local upload_id=$1 i name attempt out code
   for i in "${!ATTACH_PATHS[@]}"; do
-    echo "=> Uploading $(basename "${ATTACH_PATHS[$i]}")"
-    curl -sS --fail-with-body --max-time 300 \
-      -H 'Content-Type: application/octet-stream' \
-      --data-binary @"${ATTACH_PATHS[$i]}" \
-      "$NODE_RELAY_URL/upload/$upload_id/${ATTACH_SHAS[$i]}" || die "upload failed; the message was posted without this file"
-    echo
+    name=$(basename "${ATTACH_PATHS[$i]}")
+    for attempt in 1 2 3; do
+      echo "=> Uploading $name (attempt $attempt)"
+      out=$(curl -sS --max-time 300 -w '\n%{http_code}' \
+        -H 'Content-Type: application/octet-stream' \
+        --data-binary @"${ATTACH_PATHS[$i]}" \
+        "$NODE_RELAY_URL/upload/$upload_id/${ATTACH_SHAS[$i]}") || out=$'\n000'
+      code=${out##*$'\n'}
+      [[ -z ${out%$'\n'*} ]] || echo "${out%$'\n'*}"
+      [[ $code != 200 ]] || continue 2
+      [[ $code == 000 || $code == 5* ]] || break
+      sleep $((attempt * 5))
+    done
+    die "upload of $name failed (HTTP $code); the message was posted without it"
   done
 }
 
@@ -125,9 +141,11 @@ resolve_relay_url() {
   NODE_RELAY_URL=${pod_url:-$DEFAULT_NODE_RELAY_URL}
 }
 resolve_relay_url
+NODE_RELAY_URL=${NODE_RELAY_URL%/}
 
 # trim leanding and trailing whitesapce
 DISCORD_MESSAGE=$(echo "${DISCORD_MESSAGE}" | sed 's/^[[:blank:]]*//;s/[[:blank:]]*$//')
+[[ ${#DISCORD_MESSAGE} -le 1024 ]] || die "message is ${#DISCORD_MESSAGE} characters; the limit is 1024"
 
 FILES=()
 RECIPIENT_COUNT=$(grep -c -v '^[[:space:]]*\(#\|$\)' "$RELAY_RECIPIENTS" 2>/dev/null || true)
@@ -139,7 +157,7 @@ elif [[ -n ${RELAY_FILES+set} ]]; then
   # RELAY_FILES set (even empty) skips the prompt
   read -r -a FILES <<<"$RELAY_FILES"
 else
-  read -r -a FILES -p "=> Attach files for the devs, encrypted (space-separated paths, empty for none): "
+  read -e -r -a FILES -p "=> Attach files for the devs, encrypted (space-separated paths, empty for none): "
 fi
 if [[ ${#FILES[@]} -gt 0 ]]; then
   warn "Attachments are posted publicly in #$DISCORD_CHANNEL. Only the devs can decrypt them, but everyone sees your node, the message text, and each file's name and size. Rename files whose names say too much."
@@ -156,7 +174,6 @@ if [[ -z ${DISCORD_MESSAGE} ]]; then
   exit 1
 fi
 
-[[ ${#DISCORD_MESSAGE} -le 1024 ]] || die "message is ${#DISCORD_MESSAGE} characters; the limit is 1024"
 TEXT=$DISCORD_MESSAGE
 if [[ ${#FILES[@]} -gt 0 ]]; then
   TEXT+=$'\n\n'"$MANIFEST_HEADER"$'\n'"$MANIFEST"

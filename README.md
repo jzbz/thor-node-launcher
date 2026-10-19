@@ -200,8 +200,9 @@ make relay
 RELAY_FILES="bifrost.log thornode-heap.pb.gz" make relay
 ```
 
-File paths are separated by spaces, so a path can't contain one: rename or
-copy such a file first. The relay is the pod's `THOR_NODE_RELAY_URL` if set in
+File paths are relative to the node-launcher directory (`~` works) and are
+separated by spaces, so a path can't contain one: rename or copy such a file
+first. A failed upload is retried twice. The relay is the pod's `THOR_NODE_RELAY_URL` if set in
 the thornode `env:` values, else the default; set `NODE_RELAY_URL` to override
 both the message and the uploads.
 
