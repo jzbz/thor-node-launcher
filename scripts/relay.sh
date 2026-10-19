@@ -112,11 +112,16 @@ upload_attachments() {
 
 resolve_relay_url() {
   [[ -z ${NODE_RELAY_URL-} ]] || return 0
-  local pod_url
+  local pod_url status
   # printf (not printenv) exits 0 when the variable is unset; the single
   # quotes are deliberate, so it expands in the pod, not here
   # shellcheck disable=SC2016
-  pod_url=$(thornode_exec sh -c 'printf %s "${THOR_NODE_RELAY_URL-}"' | tr -d '\r')
+  pod_url=$(thornode_exec sh -c 'printf %s "${THOR_NODE_RELAY_URL-}"')
+  status=$?
+  # a failed lookup must not fall back to the default: that would override a
+  # relay the pod is configured with
+  [[ ${status} -eq 0 ]] || die "could not read the relay URL from thornode-0 (kubectl exec failed); nothing was sent"
+  pod_url=${pod_url//$'\r'/}
   NODE_RELAY_URL=${pod_url:-$DEFAULT_NODE_RELAY_URL}
 }
 resolve_relay_url
@@ -142,6 +147,7 @@ if [[ ${#FILES[@]} -gt 0 ]]; then
   prepare_attachments
 fi
 
+echo "=> Relay: ${NODE_RELAY_URL}"
 echo "Confirm Message: '${DISCORD_MESSAGE}'"
 ask_confirmation
 
