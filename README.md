@@ -200,6 +200,11 @@ make relay
 RELAY_FILES="bifrost.log thornode-heap.pb.gz" make relay
 ```
 
+File paths are separated by spaces, so a path can't contain one: rename or
+copy such a file first. The relay is the pod's `THOR_NODE_RELAY_URL` if set in
+the thornode `env:` values, else the default; set `NODE_RELAY_URL` to override
+both the message and the uploads.
+
 ## Destroy THORNode
 
 To fully destroy the running node and all services, run that command:

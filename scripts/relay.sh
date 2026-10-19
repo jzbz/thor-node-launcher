@@ -9,8 +9,10 @@ source ./scripts/core.sh
 # sha256 and size; the relay accepts only uploads that match.
 RELAY_RECIPIENTS=./scripts/relay-recipients.txt
 # Both the signed message (sent by the thornode CLI in the pod) and the uploads
-# (sent from here) must reach the same relay, so the CLI gets this URL too.
-NODE_RELAY_URL=${NODE_RELAY_URL:-https://node-relay-bot.herokuapp.com}
+# (sent from here) must reach the same relay. resolve_relay_url picks one URL
+# and the CLI gets it too: NODE_RELAY_URL if set here, else the pod's own
+# THOR_NODE_RELAY_URL (thornode `env:` in the chart values), else the default.
+DEFAULT_NODE_RELAY_URL=https://node-relay-bot.herokuapp.com
 MAX_ATTACHMENT_BYTES=$((8 * 1024 * 1024))
 MAX_ATTACHMENTS=5
 MANIFEST_HEADER="[relay-attachments v1]"
@@ -107,6 +109,17 @@ upload_attachments() {
     echo
   done
 }
+
+resolve_relay_url() {
+  [[ -z ${NODE_RELAY_URL-} ]] || return 0
+  local pod_url
+  # printf (not printenv) exits 0 when the variable is unset; the single
+  # quotes are deliberate, so it expands in the pod, not here
+  # shellcheck disable=SC2016
+  pod_url=$(thornode_exec sh -c 'printf %s "${THOR_NODE_RELAY_URL-}"' | tr -d '\r')
+  NODE_RELAY_URL=${pod_url:-$DEFAULT_NODE_RELAY_URL}
+}
+resolve_relay_url
 
 # trim leanding and trailing whitesapce
 DISCORD_MESSAGE=$(echo "${DISCORD_MESSAGE}" | sed 's/^[[:blank:]]*//;s/[[:blank:]]*$//')
