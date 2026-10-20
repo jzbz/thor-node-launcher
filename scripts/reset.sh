@@ -4,7 +4,7 @@ source ./scripts/core.sh
 
 get_node_info_short
 echo "=> Select a THORNode service to reset"
-menu midgard midgard midgard-blockstore binance-smart-daemon thornode gaia-daemon ethereum-daemon-execution ethereum-daemon-beacon avalanche-daemon litecoin-daemon bitcoin-daemon base-daemon xrp-daemon cardano-daemon tron-daemon zcash-daemon monero-daemon monero-daemon-wallet
+menu midgard midgard midgard-blockstore binance-smart-daemon thornode gaia-daemon ethereum-daemon-execution ethereum-daemon-beacon avalanche-daemon litecoin-daemon bitcoin-daemon bitcoin-cash-daemon dogecoin-daemon base-daemon xrp-daemon cardano-daemon tron-daemon zcash-daemon monero-daemon monero-daemon-wallet
 SERVICE=${MENU_SELECTED}
 
 if node_exists; then
@@ -90,6 +90,20 @@ case ${SERVICE} in
     kubectl wait --for=delete pods -l app.kubernetes.io/name=bitcoin-daemon -n "${NAME}" --timeout=5m >/dev/null 2>&1 || true
     kubectl run -n "${NAME}" -it reset-bitcoin --rm --restart=Never --image=busybox --overrides='{"apiVersion": "v1", "spec": {"containers": [{"command": ["sh", "-c", "rm -rf /home/bitcoin/.bitcoin/*"], "name": "reset-bitcoin", "stdin": true, "stdinOnce": true, "tty": true, "image": "busybox", "volumeMounts": [{"mountPath": "/home/bitcoin/.bitcoin", "name":"data"}]}], "volumes": [{"name": "data", "persistentVolumeClaim": {"claimName": "bitcoin-daemon"}}]}}'
     kubectl scale -n "${NAME}" --replicas=1 deploy/bitcoin-daemon --timeout=5m
+    ;;
+
+  bitcoin-cash-daemon)
+    kubectl scale -n "${NAME}" --replicas=0 deploy/bitcoin-cash-daemon --timeout=5m
+    kubectl wait --for=delete pods -l app.kubernetes.io/name=bitcoin-cash-daemon -n "${NAME}" --timeout=5m >/dev/null 2>&1 || true
+    kubectl run -n "${NAME}" -it reset-bitcoin-cash --rm --restart=Never --image=busybox --overrides='{"apiVersion": "v1", "spec": {"containers": [{"command": ["sh", "-c", "rm -rf /home/bitcoin/.bitcoin/*"], "name": "reset-bitcoin-cash", "stdin": true, "stdinOnce": true, "tty": true, "image": "busybox", "volumeMounts": [{"mountPath": "/home/bitcoin/.bitcoin", "name":"data"}]}], "volumes": [{"name": "data", "persistentVolumeClaim": {"claimName": "bitcoin-cash-daemon"}}]}}'
+    kubectl scale -n "${NAME}" --replicas=1 deploy/bitcoin-cash-daemon --timeout=5m
+    ;;
+
+  dogecoin-daemon)
+    kubectl scale -n "${NAME}" --replicas=0 deploy/dogecoin-daemon --timeout=5m
+    kubectl wait --for=delete pods -l app.kubernetes.io/name=dogecoin-daemon -n "${NAME}" --timeout=5m >/dev/null 2>&1 || true
+    kubectl run -n "${NAME}" -it reset-dogecoin --rm --restart=Never --image=busybox --overrides='{"apiVersion": "v1", "spec": {"containers": [{"command": ["sh", "-c", "rm -rf /home/dogecoin/.dogecoin/*"], "name": "reset-dogecoin", "stdin": true, "stdinOnce": true, "tty": true, "image": "busybox", "volumeMounts": [{"mountPath": "/home/dogecoin/.dogecoin", "name":"data"}]}], "volumes": [{"name": "data", "persistentVolumeClaim": {"claimName": "dogecoin-daemon"}}]}}'
+    kubectl scale -n "${NAME}" --replicas=1 deploy/dogecoin-daemon --timeout=5m
     ;;
 
   base-daemon)
