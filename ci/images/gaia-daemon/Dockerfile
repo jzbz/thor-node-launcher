@@ -2,12 +2,11 @@
 # Build
 ########################################################################################
 
-# Gaia v28.3.1 is the public release of the v28.3.0 security build the Cosmos Hub validator
-# set has run since the emergency coordinated restart at height 33086740 (one-time bank
-# balance migration at 33086741). It replaces the gaia-daemon-28.3.0 image, which was only
-# distributed as a signed binary with no public source tree, at the tip of the version map.
-# The release ships a static linux/amd64 binary signed with the Gaia release key
-# (https://github.com/cosmos/security/tree/main/release/gaia/signing). We pin the archive
+# Gaia v29.0.1 is the binary for the v29.0.0 software upgrade at height 33618500 (upstream
+# asks operators to use v29.0.1 instead of v29.0.0: same code rebuilt with Go 1.26.10 for
+# GO-2026-6809 in crypto/x509). From v29 the release ships the static linux/amd64 binary
+# directly (gaiad-v${VERSION}-linux-amd64, no tarball), signed with the Gaia release key
+# (https://github.com/cosmos/security/tree/main/release/gaia/signing). We pin the binary
 # checksum and verify the detached signature against the vendored public key.
 #
 # The 28.2.0 and 28.3.0 security builds were only published to
@@ -30,15 +29,16 @@ RUN gpg --batch --show-keys --with-colons cosmos-release.asc > keys.txt && \
   grep -q "^fpr:::::::::${RELEASE_SIGNING_FINGERPRINT}:$" keys.txt && \
   gpg --batch --dearmor -o cosmos-release.gpg cosmos-release.asc
 
-ARG ARCHIVE_SHA256=41cf7dc80142d25cea29599f60bfdffabb13f6800fc45f9d0e3d39761a8ea125
+ARG BINARY_SHA256=f8d6b758e242b13344eb00c5676301bc44052c146f782b0b4b7058b308da01a9
 RUN VERSION="$(sed 's/-.*//' /version)" && \
   BASE_URL="https://github.com/cosmos/gaia/releases/download/v${VERSION}" && \
-  curl -fsSL -o gaiad-linux-amd64.tar.gz "${BASE_URL}/gaiad-linux-amd64.tar.gz" && \
-  curl -fsSL -o gaiad-linux-amd64.tar.gz.asc "${BASE_URL}/gaiad-linux-amd64.tar.gz.asc" && \
-  echo "${ARCHIVE_SHA256}  gaiad-linux-amd64.tar.gz" | sha256sum -c && \
-  gpgv --keyring /work/cosmos-release.gpg gaiad-linux-amd64.tar.gz.asc gaiad-linux-amd64.tar.gz && \
-  tar xzf gaiad-linux-amd64.tar.gz && \
-  sha256sum -c gaiad-linux-amd64/sha256sum.txt && \
+  BIN="gaiad-v${VERSION}-linux-amd64" && \
+  curl -fsSL -o "${BIN}" "${BASE_URL}/${BIN}" && \
+  curl -fsSL -o "${BIN}.asc" "${BASE_URL}/${BIN}.asc" && \
+  echo "${BINARY_SHA256}  ${BIN}" | sha256sum -c && \
+  gpgv --keyring /work/cosmos-release.gpg "${BIN}.asc" "${BIN}" && \
+  mkdir gaiad-linux-amd64 && \
+  install -m 0755 "${BIN}" gaiad-linux-amd64/gaiad && \
   ./gaiad-linux-amd64/gaiad version | grep -x "v${VERSION}"
 RUN echo "Ensuring binary is statically linked ..."  \
   && file /work/gaiad-linux-amd64/gaiad | grep -E "static(-pie)? linked"
