@@ -4,4 +4,4 @@ description: Tron Node daemon component
 type: application
 version: 0.1.0
 
-appVersion: v4.8.2.3
+appVersion: v4.8.2.4
