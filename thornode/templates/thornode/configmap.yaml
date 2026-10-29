@@ -40,7 +40,7 @@ data:
   set-ip-address.sh: |
     #!/bin/sh
 
-    NODE_IP_ADDRESS=${1:-$(curl -s http://whatismyip.akamai.com)}
+    NODE_IP_ADDRESS=${1:-$(curl -s https://whatismyip.akamai.com)}
     printf "%s\n%s\n" "$SIGNER_PASSWD" "$SIGNER_PASSWD" | thornode tx thorchain set-ip-address "$NODE_IP_ADDRESS" --from "$SIGNER_NAME" --keyring-backend file --chain-id "$CHAIN_ID" --yes --gas auto --gas-adjustment 2 --node "tcp://localhost:$THORNODE_SERVICE_PORT_RPC"
 
   set-version.sh: |
@@ -115,14 +115,12 @@ data:
     # If ClusterIP return service IP
     # If NodePort returns node IP
 
-    apk add bind-tools
-
     HOST_NETWORK=$1
     SERVICE=$2
     CONFIGMAP=$3
 
     if [ "$HOST_NETWORK" = "true" ]; then
-      external_ip=$(curl -s http://whatismyip.akamai.com)
+      external_ip=$(curl -s https://whatismyip.akamai.com)
     else
       type=$(kubectl get svc "$SERVICE" -o jsonpath='{.spec.type}')
       external_ip=""
@@ -142,7 +140,7 @@ data:
           external_ip=$(kubectl get svc "$SERVICE" -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
           if [ -z "$external_ip" ]; then
             hostname=$(kubectl get svc "$SERVICE" -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
-            [ -n "$hostname" ] && external_ip=$(dig +short "$hostname" | sort | head -1)
+            [ -n "$hostname" ] && external_ip=$(getent ahostsv4 "$hostname" | awk '{print $1}' | sort -u | head -1)
           fi
           [ -z "$external_ip" ] && sleep 10
         done

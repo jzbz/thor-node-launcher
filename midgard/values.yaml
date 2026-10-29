@@ -18,6 +18,9 @@ net: mainnet
 
 genesis:
   remote: https://gateway.liquify.com/chain/thorchain_v1_rpc/genesis
+  # Optional sha256 of the response above; when set, init-genesis.sh refuses a
+  # download that does not match it.
+  sha256: ""
 
 env:
   MIDGARD_GENESIS_LOCAL: /blockstore/genesis.json

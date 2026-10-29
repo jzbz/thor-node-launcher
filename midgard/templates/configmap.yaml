@@ -5,10 +5,25 @@ metadata:
 data:
   init-genesis.sh: |
     #!/bin/sh
-    if [[ -f /blockstore/genesis.json ]]; then
+    set -eu
+    if [ -f /blockstore/genesis.json ]; then
       exit 0
     fi
-    wget -q -O- {{ .Values.genesis.remote }} | jq -r .result.genesis > /blockstore/genesis.json
+    GENESIS_REMOTE="{{ .Values.genesis.remote }}"
+    if [ -z "$GENESIS_REMOTE" ]; then
+      # no genesis for this network; the file stays empty, as before
+      : > /blockstore/genesis.json
+      exit 0
+    fi
+    # Fetch to a temporary file and keep it only if it holds a genesis document
+    # and, when genesis.sha256 is set, matches it.
+    wget -q -O /blockstore/genesis.json.tmp "$GENESIS_REMOTE"
+    {{- if .Values.genesis.sha256 }}
+    echo "{{ .Values.genesis.sha256 }}  /blockstore/genesis.json.tmp" | sha256sum -c - >/dev/null
+    {{- end }}
+    jq -e '.result.genesis.chain_id' /blockstore/genesis.json.tmp >/dev/null
+    jq -r .result.genesis /blockstore/genesis.json.tmp > /blockstore/genesis.json
+    rm -f /blockstore/genesis.json.tmp
 
   entrypoint.sh: |
     #!/bin/sh
