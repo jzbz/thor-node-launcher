@@ -182,9 +182,18 @@ grafana:
   datasources:
     datasources.yaml:
       apiVersion: 1
+      # Give Loki a STABLE uid so dashboards can bind to it by uid (a name/type-only
+      # ref degrades to the default datasource = Prometheus). deleteDatasources first
+      # removes any pre-existing Loki whose uid was auto-assigned (older deployments),
+      # so re-provisioning with uid: loki is a create, not an in-place uid change
+      # (which Grafana rejects -> provisioning crash).
+      deleteDatasources:
+        - name: Loki
+          orgId: 1
       datasources:
         - name: Loki
           type: loki
+          uid: loki
           url: http://loki.loki-system:3100
 
   dashboardProviders:
@@ -1789,7 +1798,8 @@ grafana:
             "panels": [
               {
                 "datasource": {
-                  "type": "loki"
+                  "type": "loki",
+                  "uid": "loki"
                 },
                 "gridPos": {
                   "h": 12,
@@ -1811,6 +1821,10 @@ grafana:
                 "pluginVersion": "8.2.3",
                 "targets": [
                   {
+                    "datasource": {
+                      "type": "loki",
+                      "uid": "loki"
+                    },
                     "expr": "{container=\"bifrost\"} |~ \"(?i)$search_text\" != \"leveldb: not found\"",
                     "refId": "A"
                   }
@@ -1820,7 +1834,8 @@ grafana:
               },
               {
                 "datasource": {
-                  "type": "loki"
+                  "type": "loki",
+                  "uid": "loki"
                 },
                 "gridPos": {
                   "h": 12,
@@ -1841,6 +1856,10 @@ grafana:
                 },
                 "targets": [
                   {
+                    "datasource": {
+                      "type": "loki",
+                      "uid": "loki"
+                    },
                     "expr": "{container=\"node\", pod=~\"thornode.*\"} |~ \"(?i)$search_text\" ",
                     "refId": "A"
                   }
