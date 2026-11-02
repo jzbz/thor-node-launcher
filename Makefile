@@ -83,6 +83,9 @@ full-backup: ## Create volume snapshots and backups for both thornode and bifros
 restore-backup: ## Restore backup specific files from either thornode of bifrost service of a THORNode.
 	@./scripts/restore-backup.sh
 
+export-keyshare: ## Decrypt the keyshares of the vaults in VAULT=<pubkey>[,<pubkey>...] into a tmpfs directory (KEYSHARE_OUT, by default $XDG_RUNTIME_DIR or /dev/shm), for a keyshare recovery. Encrypt them with age yourself, see docs/Export-Keyshares.md.
+	@./scripts/export-keyshare.sh
+
 snapshot: ## Snapshot a volume for a specific THORNode service.
 	@./scripts/snapshot.sh
 
@@ -232,6 +235,6 @@ lint: ## Run linters (development)
 verify-ethereum: ## Verify Ethereum finalized slot state root
 	@./scripts/verify-ethereum.sh
 
-.PHONY: help helm repo pull tools install-loki install-prometheus install-metrics export-state hard-fork destroy-tools destroy-loki destroy-prometheus destroy-metrics prometheus grafana alert-manager mnemonic update-dependencies reset restart pods deploy update destroy status shell watch logs set-node-keys set-ip-address set-version upgrade-vote pause resume lint verify-ethereum scale-down scale-up
+.PHONY: help helm repo pull tools install-loki install-prometheus install-metrics export-state hard-fork destroy-tools destroy-loki destroy-prometheus destroy-metrics prometheus grafana alert-manager mnemonic update-dependencies reset restart pods deploy update destroy status shell watch logs set-node-keys set-ip-address set-version upgrade-vote pause resume lint verify-ethereum scale-down scale-up export-keyshare
 
 .EXPORT_ALL_VARIABLES:
