@@ -35,6 +35,13 @@ spec:
         {{- include "gaia-daemon.selectorLabels" . | nindent 8 }}
     resources:
       {{- toYaml .Values.resources | nindent 6 }}
+    # Strategic-merge patched onto the operator's "node" container; env merges by name.
+    containers:
+      - name: node
+        env:
+          # CVE-2026-98432: Go >= 1.24 listens with MPTCP by default; keep plain TCP.
+          - name: GODEBUG
+            value: multipathtcp=0
   {{- with .Values.imagePullSecrets }}
     imagePullSecrets:
       {{- toYaml . | nindent 6 }}

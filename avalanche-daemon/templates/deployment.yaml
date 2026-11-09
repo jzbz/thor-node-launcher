@@ -33,6 +33,10 @@ spec:
             {{- toYaml .Values.securityContext | nindent 12 }}
           image: {{ .Values.image.name }}:{{ include "daemon.tag" . }}@sha256:{{ .Values.image.hash }}
           imagePullPolicy: IfNotPresent
+          env:
+            # CVE-2026-98432: Go >= 1.24 listens with MPTCP by default; keep plain TCP.
+            - name: GODEBUG
+              value: multipathtcp=0
           volumeMounts:
             - name: data
               mountPath: /root/.avalanchego

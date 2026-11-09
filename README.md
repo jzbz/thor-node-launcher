@@ -8,6 +8,9 @@ to start the charts with predefined configuration for most environments.
 
 Once you have your THORNode up and running, please follow instructions [here](https://gitlab.com/thorchain/thornode) for the next steps.
 
+> **Security notice — CVE-2026-98432 (Linux kernel, remote root):** every Kubernetes node needs a patched kernel and a reboot.
+> See [docs/CVE-2026-98432.md](./docs/CVE-2026-98432.md).
+
 ## Requirements
 
 - Running Kubernetes cluster

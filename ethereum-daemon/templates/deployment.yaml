@@ -56,6 +56,10 @@ spec:
             - --http.vhosts=*
             - --authrpc.vhosts=localhost
             - --authrpc.jwtsecret=/root/jwt.hex
+          env:
+            # CVE-2026-98432: Go >= 1.24 listens with MPTCP by default; keep plain TCP.
+            - name: GODEBUG
+              value: multipathtcp=0
           volumeMounts:
             - name: entrypoint
               mountPath: /entrypoint
@@ -103,6 +107,10 @@ spec:
             - --checkpoint-sync-url={{ .Values.beaconCheckpointSyncUrl }}
             - --subscribe-all-data-subnets
             - --mainnet
+          env:
+            # CVE-2026-98432: Go >= 1.24 listens with MPTCP by default; keep plain TCP.
+            - name: GODEBUG
+              value: multipathtcp=0
           ports:
             - name: beacon
               containerPort: 3500

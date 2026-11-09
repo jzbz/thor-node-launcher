@@ -31,7 +31,10 @@ statesync:
 
 # provide custom environment variables to override config defaults:
 # https://gitlab.com/thorchain/thornode/-/blob/develop/config/default.yaml
-env: {}
+env:
+  # CVE-2026-98432: Go >= 1.24 listens with MPTCP by default; keep plain TCP.
+  # See docs/CVE-2026-98432.md.
+  GODEBUG: multipathtcp=0
 
 debug: false
 chainID:
@@ -160,6 +163,10 @@ bifrost:
   # https://gitlab.com/thorchain/thornode/-/blob/develop/config/default.yaml
   env:
     THOR_SEED_NODES_ENDPOINT: http://thornode:1317/thorchain/nodes
+
+    # CVE-2026-98432: Go >= 1.24 listens with MPTCP by default; keep plain TCP.
+    # See docs/CVE-2026-98432.md.
+    GODEBUG: multipathtcp=0
 
     # keyverify (temporary tss-lib v3 keyshare re-attestation): the upstream
     # defaults (120s round / 180s per-vault) are too short for large Asgard
