@@ -3,3 +3,4 @@
 .claude/settings.local.json
 thornode-stack/charts
 backups
+__pycache__/

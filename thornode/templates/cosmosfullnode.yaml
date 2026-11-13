@@ -417,16 +417,26 @@ spec:
             {{- end }}
             - name: CHAIN_ID
               value: {{ include "bifrost.chainID" . }}
+            {{- /* bifrost.erpc.enabled: BASE goes through the eRPC proxy and this override wins over env/secretEnv */}}
+            {{- $baseViaErpc := .Values.bifrost.erpc.enabled }}
             {{- range $key, $value := .Values.bifrost.env }}
+            {{- if not (and $baseViaErpc (eq $key "BIFROST_CHAINS_BASE_RPC_HOST")) }}
             - name: {{ $key }}
               value: {{ $value | quote }}
             {{- end }}
+            {{- end }}
             {{- range $env := .Values.bifrost.secretEnv }}
+            {{- if not (and $baseViaErpc (eq $env "BIFROST_CHAINS_BASE_RPC_HOST")) }}
             - name: {{ $env }}
               valueFrom:
                 secretKeyRef:
                   name: bifrost
                   key: {{ $env }}
+            {{- end }}
+            {{- end }}
+            {{- if $baseViaErpc }}
+            - name: BIFROST_CHAINS_BASE_RPC_HOST
+              value: {{ required "bifrost.erpc.baseRpcHost is required when bifrost.erpc.enabled" .Values.bifrost.erpc.baseRpcHost | quote }}
             {{- end }}
           ports:
             - name: p2p

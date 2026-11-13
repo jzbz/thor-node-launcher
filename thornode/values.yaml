@@ -275,6 +275,14 @@ bifrost:
     # SUI
     BIFROST_CHAINS_SUI_DISABLED: "true"
 
+  # Route the BASE scanner through the optional eRPC caching proxy (erpc/ chart, deployed with
+  # erpc.enabled=true in thornode-stack; see erpc/README.md). When enabled, BIFROST_CHAINS_BASE_RPC_HOST
+  # is set to baseRpcHost and any BIFROST_CHAINS_BASE_RPC_HOST in env or secretEnv is ignored
+  # (this override wins). Disable it to fall back to those values again.
+  erpc:
+    enabled: false
+    baseRpcHost: http://erpc:4000/main/evm/8453
+
   # secretEnv allows for setting sensitive custom environment variables in the Bifrost
   # container that are defined in a secret named "bifrost". At the time of writing, this
   # is primarily intended for client auth configuration for external chain RPC providers.

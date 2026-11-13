@@ -56,5 +56,8 @@ dependencies:
 - name: monero-daemon
   repository: file://../monero-daemon
   version: 0.1.0
-digest: sha256:967e9234d24086066e3e638009702d91bb36f75a5c2d112b56cbfadff3ce30ca
-generated: "2026-03-23T15:33:54.746243+01:00"
+- name: erpc
+  repository: file://../erpc
+  version: 0.1.0
+digest: sha256:bab327e33eee0d957ce52942a9c42e7219dc2979744a48368ca42fed142cc46d
+generated: "2026-11-12T16:29:25.36237934-06:00"

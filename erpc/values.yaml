@@ -1,0 +1,129 @@
+# eRPC caching proxy for bifrost's BASE scanner. Off by default: enable it in thornode-stack
+# with `erpc.enabled: true` and point bifrost at it with `thornode.bifrost.erpc.enabled: true`.
+# See README.md in this chart.
+
+nameOverride: ""
+fullnameOverride: ""
+
+replicaCount: 1
+
+image:
+  name: ghcr.io/erpc/erpc
+  tag: "0.3.0"
+  hash: "f273ab9a061dfea908e59444093fc235308fb37cc0c4d21b3e0e6eb92ef5ae7e"
+
+# Look-ahead prefetch sidecar (busybox sh + wget): reads bifrost's BASE scan height from each
+# scannerStatusUrls entry and warms scan+1..scan+ahead through eRPC, `concurrency` blocks in flight
+# (3 calls each: block with txs, receipts, header). Only blocks <= the finalized head are warmed.
+prefetch:
+  enabled: true
+  image:
+    name: busybox
+    tag: "1.37.0"
+    hash: "bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e"
+  # one entry per bifrost this eRPC serves; each gets its own look-ahead window
+  # (a bifrost in another namespace: http://bifrost.<namespace>.svc.cluster.local:6040/status/scanner)
+  scannerStatusUrls:
+    - http://bifrost:6040/status/scanner
+  ahead: 64
+  concurrency: 6
+  # each poll of /status/scanner makes bifrost query every chain head, so keep it gentle
+  intervalSeconds: 2
+  statusTimeoutSeconds: 10
+
+config:
+  logLevel: warn
+  chainId: 8453
+  timeout: 15s
+  # network-level attempts: 0 = auto (1 = primary only; 2 when failover.enabled = one attempt on the failover upstream)
+  networkMaxAttempts: 0
+  # cache window for tip reads ('latest' block/header, eth_blockNumber)
+  tipTtl: 1s
+  # finalized-data cache; a few hundred blocks per served bifrost (the prefetch window plus what bifrost
+  # re-reads) is enough, so keep maxTotalSize well under resources.limits.memory
+  cache:
+    maxItems: 400000
+    maxTotalSize: 1GB
+  # Upstream health gate applied before the primary/fallback tier pick (see the selectionPolicy in the ConfigMap):
+  # an upstream with more than minSamples requests and an error or throttle rate above these is excluded.
+  health:
+    minSamples: 10
+    maxErrorRate: 0.5
+    maxThrottleRate: 0.4
+    # recovery probing of excluded upstreams (mirrored real requests; bounded per upstream)
+    probeSampleRate: 0.1
+    probeMinSamples: 15
+    probeMaxConcurrent: 2
+  primary:
+    id: primary
+    # BASE JSON-RPC endpoint; the default is the stock local base-daemon service
+    endpoint: http://base-daemon:8545
+    # optional: read the endpoint from a secret instead (env BASE_PRIMARY_URL, never rendered into the
+    # ConfigMap); use this when the URL carries an API key. Both must be set; `endpoint` is then ignored.
+    secretName: ""
+    secretKey: ""
+  failover:
+    # optional second upstream, used only when the primary fails; the URL is read from a secret at
+    # runtime (env BASE_FAILOVER_URL, never rendered into the ConfigMap)
+    enabled: false
+    id: fallback
+    secretName: ""
+    secretKey: ""
+    # false: eth_sendRawTransaction never reaches the failover (exactly one upstream per broadcast; broadcasts need
+    # the primary). true: the failover also takes broadcasts when the primary fails them; a duplicate is harmless
+    # for bifrost, which treats 'already known' and 'nonce too low' as a sent transaction.
+    broadcast: false
+
+service:
+  type: ClusterIP
+  httpPort: 4000
+  metricsPort: 4001
+
+resources:
+  requests:
+    cpu: "500m"
+    memory: 1Gi
+  limits:
+    memory: 4Gi
+
+# GOMEMLIMIT for the erpc container (Go soft memory limit, keeps GC ahead of the memory limit); "" = unset
+goMemLimit: 3GiB
+
+# Optional NetworkPolicy. Ingress: bifrost (this namespace + allowedNamespaces) -> httpPort,
+# prometheusNamespace -> metricsPort. Egress: public internet :443 only (upstreams), DNS, bifrost :6040
+# (scan height, same namespaces) and extraEgress. Any in-cluster, private-range or non-443 upstream needs an
+# extraEgress rule; the default primary (in-cluster base-daemon:8545) is NOT covered, e.g.
+#   extraEgress:
+#     - to:
+#         - podSelector:
+#             matchLabels:
+#               app.kubernetes.io/name: base-daemon
+#       ports:
+#         - port: 8545
+#           protocol: TCP
+networkPolicy:
+  enabled: false
+  bifrostPodLabels:
+    app-name: bifrost
+  # other namespaces whose bifrost (bifrostPodLabels) may use this eRPC and be read by the prefetch
+  allowedNamespaces: []
+  prometheusNamespace: prometheus-system
+  extraEgress: []
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+nodeSelector: {}
+
+affinity: {}
+
+tolerations: []
+
+imagePullSecrets: []

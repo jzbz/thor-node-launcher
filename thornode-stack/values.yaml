@@ -68,3 +68,9 @@ zcash-daemon:
 
 monero-daemon:
   fullnameOverride: monero-daemon
+
+# Optional eRPC caching proxy for bifrost's BASE scanner (see erpc/README.md).
+# Also set thornode.bifrost.erpc.enabled=true to point bifrost's BASE RPC at it.
+erpc:
+  enabled: false
+  fullnameOverride: erpc

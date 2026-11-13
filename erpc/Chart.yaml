@@ -1,0 +1,7 @@
+apiVersion: v2
+name: erpc
+description: Optional eRPC caching proxy for bifrost's BASE scanner, with a look-ahead prefetch sidecar
+type: application
+version: 0.1.0
+
+appVersion: "0.3.0"

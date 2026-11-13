@@ -100,3 +100,8 @@ dependencies:
     repository: file://../monero-daemon
     version: 0.1.0
     condition: monero-daemon.enabled
+
+  - name: erpc
+    repository: file://../erpc
+    version: 0.1.0
+    condition: erpc.enabled

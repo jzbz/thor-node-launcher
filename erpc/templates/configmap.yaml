@@ -1,0 +1,198 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "erpc.fullname" . }}
+  labels:
+    {{- include "erpc.labels" . | nindent 4 }}
+data:
+  erpc.yaml: |
+    logLevel: {{ .Values.config.logLevel }}
+    metrics:
+      enabled: true
+      port: {{ .Values.service.metricsPort }}
+    server:
+      httpPortV4: {{ .Values.service.httpPort }}
+    # Cache = finalized data only (reorg-immune) + a short window for tip reads.
+    # Nothing between the finalized head and the tip is cached, so bifrost's canonical check
+    # (eth_getHeaderByNumber(N)) always sees the upstream's live answer for unfinalized N.
+    database:
+      evmJsonRpcCache:
+        connectors:
+          - id: mem-finalized
+            driver: memory
+            memory:
+              maxItems: {{ .Values.config.cache.maxItems }}
+              maxTotalSize: {{ .Values.config.cache.maxTotalSize }}
+          - id: mem-tip
+            driver: memory
+            memory:
+              maxItems: 1000
+              maxTotalSize: 64MB
+        policies:
+          # irreversible: blocks/receipts/headers at or below the upstream's finalized head; never empties
+          - connector: mem-finalized
+            network: "*"
+            method: "eth_getBlockByNumber|eth_getBlockByHash|eth_getBlockReceipts|eth_getHeaderByNumber|eth_getHeaderByHash|eth_getTransactionReceipt|eth_getTransactionByHash"
+            finality: finalized
+            empty: ignore
+            ttl: 0
+          # tip: 'latest' block/header and eth_blockNumber for {{ .Values.config.tipTtl }} so the per-block tip read stops paying RTT
+          - connector: mem-tip
+            network: "*"
+            method: "eth_getBlockByNumber|eth_getHeaderByNumber"
+            params: ["latest"]
+            finality: realtime
+            empty: ignore
+            ttl: {{ .Values.config.tipTtl }}
+          - connector: mem-tip
+            network: "*"
+            method: "eth_blockNumber"
+            finality: realtime
+            empty: ignore
+            ttl: {{ .Values.config.tipTtl }}
+    projects:
+      - id: main
+        networks:
+          - architecture: evm
+            alias: base
+            evm:
+              chainId: {{ .Values.config.chainId }}
+              # bifrost needs a real null for not-yet-produced blocks; never turn empties into retried errors
+              markEmptyAsErrorMethods: []
+            # eRPC 0.3.0 has no built-in block reference for eth_getHeaderByNumber (finality "unknown", never cached).
+            # The table below is the full built-in table plus eth_getHeaderByNumber with eth_getBlockByNumber's refs,
+            # so a header at/below the finalized head is cached permanently and "latest" is realtime (1 s); anything
+            # in between stays uncached (bifrost's canonical check sees the live upstream answer for unfinalized N).
+            methods:
+{{ .Files.Get "files/erpc-0.3.0-methods.yaml" | trim | indent 14 }}
+            failsafe:
+              # writes go to one upstream only, never retried or failed over: an 'already known' / 'nonce too low'
+              # answer from the failover would hide a transaction the primary had already accepted
+              - matchMethod: "eth_sendRawTransaction"
+                timeout:
+                  duration: {{ .Values.config.timeout }}
+                retry:
+                  maxAttempts: 1
+                hedge: null
+              - matchMethod: "*"
+                timeout:
+                  duration: {{ .Values.config.timeout }}
+                # attempt 1 = primary; attempt 2 only reaches the failover upstream. No hedging (no duplicate load).
+                retry:
+                  maxAttempts: {{ include "erpc.networkMaxAttempts" . }}
+                hedge: null
+            # Order, don't filter: the primary is tried first and the failover second, so a failed request is retried once
+            # on the failover (network maxAttempts 2) and the failover is never "excluded" (no standby probe traffic).
+            # Unhealthy upstreams are excluded first (eRPC 0.3.0 does no health check by itself); probeExcluded mirrors a
+            # bounded sample of requests to an excluded upstream so its samples stay fresh past the 1-minute metrics
+            # window (no re-selection while still down) and it is re-admitted once the probes succeed.
+            selectionPolicy:
+              evalFunc: |
+                (upstreams, ctx) => upstreams
+                  .excludeIf(all(samplesAbove({{ .Values.config.health.minSamples }}), errorRateAbove({{ .Values.config.health.maxErrorRate }})))
+                  .excludeIf(all(samplesAbove({{ .Values.config.health.minSamples }}), throttleRateAbove({{ .Values.config.health.maxThrottleRate }})))
+                  .whenEmpty(() => upstreams)
+                  .sortBy(u => ((u.tags || []).indexOf('tier:primary') >= 0 ? 0 : 1))
+                  .probeExcluded({ sampleRate: {{ .Values.config.health.probeSampleRate }}, minSamples: {{ .Values.config.health.probeMinSamples }}, minSamplesWindow: '60s', maxConcurrent: {{ .Values.config.health.probeMaxConcurrent }}, timeout: '10s' })
+        upstreams:
+          - id: {{ .Values.config.primary.id }}
+            {{- if or .Values.config.primary.secretName .Values.config.primary.secretKey }}
+            # read from a secret at runtime (the URL never lands in git or this ConfigMap)
+            endpoint: ${BASE_PRIMARY_URL}
+            {{- else }}
+            endpoint: {{ required "erpc.config.primary.endpoint is required" .Values.config.primary.endpoint }}
+            {{- end }}
+            # eRPC 0.3.0 did not match the negated '!tier:fallback' pattern (all traffic went to the fallback);
+            # tag the primary explicitly
+            tags: ["tier:primary"]
+            evm:
+              chainId: {{ .Values.config.chainId }}
+              skipSyncingCheck: true
+            failsafe:
+              - matchMethod: "*"
+                retry:
+                  maxAttempts: 1
+                hedge: null
+            ignoreMethods: ["eth_accounts", "eth_sign*", "eth_signTypedData*", "eth_sendTransaction", "personal_*", "wallet_*", "debug_*", "admin_*"]
+{{- if .Values.config.failover.enabled }}
+          - id: {{ .Values.config.failover.id }}
+            # read from a secret at runtime (the URL never lands in git or this ConfigMap)
+            endpoint: ${BASE_FAILOVER_URL}
+            tags: ["tier:fallback"]
+            evm:
+              chainId: {{ .Values.config.chainId }}
+              skipSyncingCheck: true
+            failsafe:
+              - matchMethod: "*"
+                retry:
+                  maxAttempts: 1
+                hedge: null
+            # broadcasts stay on the primary: within one attempt eRPC 0.3.0 sweeps every selected upstream, so only
+            # removing the method from the failover keeps a broadcast to exactly one upstream. failover.broadcast: true
+            # lets the failover take broadcasts too (bifrost treats 'already known' / 'nonce too low' as sent).
+            ignoreMethods: ["eth_accounts", "eth_sign*", "eth_signTypedData*", "eth_sendTransaction", "personal_*", "wallet_*", "debug_*", "admin_*"{{ if not .Values.config.failover.broadcast }}, "eth_sendRawTransaction"{{ end }}]
+{{- end }}
+{{- if .Values.prefetch.enabled }}
+  prefetch.sh: |
+    #!/bin/sh
+    # Look-ahead prefetch. For each served bifrost, read its BASE scan height and warm blocks scan+1 .. scan+AHEAD
+    # THROUGH eRPC, at most CONC blocks in flight: eth_getBlockByNumber with txs, eth_getBlockReceipts, and both
+    # header forms bifrost's canonical check may use (eth_getHeaderByNumber, and eth_getBlockByNumber(N, false)
+    # which go-ethereum's HeaderByNumber sends). Only blocks at or below the finalized head are warmed: the cache
+    # keeps nothing above it. A block whose warm calls did not all return a result is retried on the next pass;
+    # the cursor never moves past a failed block.
+    U="http://127.0.0.1:{{ .Values.service.httpPort }}/main/evm/{{ .Values.config.chainId }}"
+    # one scanner-status URL per bifrost served; each gets its own look-ahead window
+    URLS="{{ join " " .Values.prefetch.scannerStatusUrls }}"
+    AHEAD={{ .Values.prefetch.ahead }}; CONC={{ .Values.prefetch.concurrency }}; IVL={{ .Values.prefetch.intervalSeconds }}
+    STO={{ .Values.prefetch.statusTimeoutSeconds }}
+    post() { wget -q -T 15 -O- --header='content-type: application/json' --post-data="$1" "$U" 2>/dev/null; }
+    # upstreams may pretty-print JSON ("number": "0x.."), so strip whitespace before matching
+    num() { tr -d ' \n' | sed -n 's/.*"number":"\(0x[0-9a-fA-F]*\)".*/\1/p' | head -1; }
+    # true when the JSON-RPC response carries a non-null result
+    okres() { tr -d ' \n' | grep -q '"result":[^n]'; }
+    req() { printf '{"jsonrpc":"2.0","id":1,"method":"%s","params":%s}' "$1" "$2"; }
+    warm() {
+      h=$(printf '0x%x' "$1")
+      (post "$(req eth_getBlockByNumber "[\"$h\",true]")" | okres) & a=$!
+      (post "$(req eth_getBlockReceipts "[\"$h\"]")" | okres) & b=$!
+      (post "$(req eth_getBlockByNumber "[\"$h\",false]")" | okres) & c=$!
+      # compact header method: optional on some upstreams, so its failure does not fail the block
+      post "$(req eth_getHeaderByNumber "[\"$h\"]")" >/dev/null &
+      r=0; for p in $a $b $c; do wait "$p" || r=1; done; wait
+      return $r
+    }
+    while true; do
+      fh=$(post "$(req eth_getBlockByNumber '["finalized",false]')" | num)
+      k=0
+      for S in $URLS; do
+        k=$((k + 1)); next=0; prev=0; last=""; eval "next=\${next_$k:-0}; prev=\${prev_$k:-0}; last=\${last_$k:-}"
+        # /status/scanner also queries every chain's head inside bifrost, so it can be slow; on timeout keep
+        # warming from the last known height instead of skipping the pass
+        sh=$(wget -q -T "$STO" -O- "$S" 2>/dev/null | tr -d ' \n' | sed -n 's/.*"BASE":{[^}]*"block_scanner_height":\([0-9]*\).*/\1/p')
+        [ -z "$sh" ] && sh=$last
+        if [ -n "$sh" ] && [ -n "$fh" ]; then
+          # this bifrost rewound or re-floored (scan height went down), or our cursor is past its window:
+          # start over from its cursor so nothing between sh+1 and the old cursor is left cold
+          if [ "$sh" -lt "$prev" ] || [ "$next" -gt $((sh + AHEAD + 1)) ]; then next=0; fi
+          fin=$(printf '%d' "$fh")
+          start=$((sh + 1)); [ "$next" -gt "$start" ] && start=$next
+          end=$((sh + AHEAD)); [ "$end" -gt "$fin" ] && end=$fin
+          n=$start; failed=0
+          while [ "$n" -le "$end" ]; do
+            pids=""; hs=""; i=0
+            while [ "$i" -lt "$CONC" ] && [ "$n" -le "$end" ]; do warm "$n" & pids="$pids $!"; hs="$hs $n"; n=$((n + 1)); i=$((i + 1)); done
+            # shellcheck disable=SC2086 # intentional word splitting of the height list
+            set -- $hs
+            for p in $pids; do
+              if ! wait "$p" && [ "$failed" -eq 0 ]; then failed=$1; fi
+              shift
+            done
+          done
+          if [ "$failed" -gt 0 ]; then next=$failed; elif [ "$end" -ge "$start" ]; then next=$((end + 1)); fi
+          eval "next_$k=$next; prev_$k=$sh; last_$k=$sh"
+        fi
+      done
+      sleep "$IVL"
+    done
+{{- end }}

@@ -1,0 +1,423 @@
+# eRPC 0.3.0 built-in method table (from 'erpc-server dump' of this image), plus eth_getHeaderByNumber with the
+# same block refs as eth_getBlockByNumber. methods.definitions REPLACES the built-in table, so it must be complete.
+definitions:
+  arbtrace_block:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [0]
+    respRefs: []
+  arbtrace_call:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [2]
+    respRefs: []
+  arbtrace_callMany:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [1]
+    respRefs: []
+  arbtrace_filter:
+    enforceBlockAvailability: false
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [0, fromBlock]
+      - [0, toBlock]
+    respRefs: []
+  arbtrace_replayBlockTransactions:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [0]
+    respRefs: []
+  arbtrace_replayTransaction:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - ["*"]
+    respRefs: []
+  debug_getRawBlock:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [0]
+    respRefs: []
+  debug_getRawHeader:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [0]
+    respRefs: []
+  debug_getRawReceipts:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [0]
+    respRefs: []
+  debug_storageRangeAt:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [0]
+    respRefs: []
+  debug_traceBlock:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - ["*"]
+    respRefs: []
+  debug_traceBlockByHash:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [0]
+    respRefs: []
+  debug_traceBlockByNumber:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [0]
+    respRefs: []
+  debug_traceCall:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [1]
+    respRefs: []
+  debug_traceTransaction:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - ["*"]
+    respRefs: []
+  erigon_blockNumber:
+    finalized: false
+    realtime: true
+    reqRefs: []
+    respRefs:
+      - []
+  erigon_getBlockByTimestamp:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [1]
+    respRefs: []
+  erigon_getHeaderByNumber:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [0]
+    respRefs: []
+  eth_blobBaseFee:
+    finalized: false
+    realtime: true
+    reqRefs: []
+    respRefs: []
+  eth_blockNumber:
+    finalized: false
+    realtime: true
+    reqRefs: []
+    respRefs:
+      - []
+  eth_call:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [1]
+    respRefs: []
+  eth_chainId:
+    finalized: true
+    realtime: false
+    reqRefs: []
+    respRefs: []
+  eth_estimateGas:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [1]
+    respRefs: []
+  eth_feeHistory:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [1]
+    respRefs: []
+  eth_gasPrice:
+    finalized: false
+    realtime: true
+    reqRefs: []
+    respRefs: []
+  eth_getAccount:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [1]
+    respRefs: []
+  eth_getBalance:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [1]
+    respRefs: []
+  eth_getBlockByHash:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [0]
+    respRefs:
+      - [number]
+      - [hash]
+  eth_getBlockByNumber:
+    enforceBlockAvailability: false
+    finalized: false
+    realtime: false
+    reqRefs: &id001
+      - [0]
+    respRefs: &id002
+      - [number]
+      - [hash]
+    translateFinalizedTag: false
+    translateLatestTag: false
+  eth_getBlockReceipts:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [0]
+      - [0, blockHash]
+      - [0, blockNumber]
+    respRefs:
+      - [0, blockHash]
+      - [0, blockNumber]
+  eth_getBlockTransactionCountByHash:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [0]
+    respRefs: []
+  eth_getBlockTransactionCountByNumber:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [0]
+    respRefs: []
+  eth_getCode:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [1]
+    respRefs: []
+  eth_getFilterChanges:
+    finalized: false
+    realtime: false
+    reqRefs: []
+    respRefs: []
+    stateful: true
+  eth_getFilterLogs:
+    finalized: false
+    realtime: false
+    reqRefs: []
+    respRefs: []
+    stateful: true
+  eth_getHeaderByNumber:
+    enforceBlockAvailability: false
+    finalized: false
+    realtime: false
+    reqRefs: *id001
+    respRefs: *id002
+    translateFinalizedTag: false
+    translateLatestTag: false
+  eth_getLogs:
+    enforceBlockAvailability: false
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [0, fromBlock]
+      - [0, toBlock]
+      - [0, blockHash]
+    respRefs: []
+  eth_getProof:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [2]
+    respRefs: []
+  eth_getStorageAt:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [2]
+    respRefs: []
+  eth_getTransactionByBlockHashAndIndex:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [0]
+    respRefs:
+      - [blockNumber]
+      - [blockHash]
+  eth_getTransactionByBlockNumberAndIndex:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [0]
+    respRefs:
+      - [blockNumber]
+      - [blockHash]
+  eth_getTransactionByHash:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - ["*"]
+    respRefs:
+      - [blockNumber]
+      - [blockHash]
+  eth_getTransactionCount:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [1]
+    respRefs: []
+  eth_getTransactionReceipt:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - ["*"]
+    respRefs:
+      - [blockNumber]
+      - [blockHash]
+  eth_getUncleByBlockHashAndIndex:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [0]
+    respRefs:
+      - [number]
+      - [hash]
+  eth_getUncleByBlockNumberAndIndex:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [0]
+    respRefs:
+      - [number]
+      - [hash]
+  eth_getUncleCountByBlockHash:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [0]
+    respRefs: []
+  eth_getUncleCountByBlockNumber:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [0]
+    respRefs: []
+  eth_hashrate:
+    finalized: false
+    realtime: true
+    reqRefs: []
+    respRefs: []
+  eth_maxPriorityFeePerGas:
+    finalized: false
+    realtime: true
+    reqRefs: []
+    respRefs: []
+  eth_mining:
+    finalized: false
+    realtime: true
+    reqRefs: []
+    respRefs: []
+  eth_newBlockFilter:
+    finalized: false
+    realtime: false
+    reqRefs: []
+    respRefs: []
+    stateful: true
+  eth_newFilter:
+    finalized: false
+    realtime: false
+    reqRefs: []
+    respRefs: []
+    stateful: true
+  eth_newPendingTransactionFilter:
+    finalized: false
+    realtime: false
+    reqRefs: []
+    respRefs: []
+    stateful: true
+  eth_simulateV1:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [1]
+    respRefs: []
+  eth_syncing:
+    finalized: false
+    realtime: true
+    reqRefs: []
+    respRefs: []
+  eth_uninstallFilter:
+    finalized: false
+    realtime: false
+    reqRefs: []
+    respRefs: []
+    stateful: true
+  net_peerCount:
+    finalized: false
+    realtime: true
+    reqRefs: []
+    respRefs: []
+  net_version:
+    finalized: true
+    realtime: false
+    reqRefs: []
+    respRefs: []
+  trace_block:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [0]
+    respRefs: []
+  trace_call:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [1]
+      - [2]
+    respRefs: []
+  trace_filter:
+    enforceBlockAvailability: false
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [0, fromBlock]
+      - [0, toBlock]
+    respRefs: []
+  trace_rawTransaction:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - ["*"]
+    respRefs: []
+  trace_replayBlockTransactions:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - [0]
+    respRefs: []
+  trace_replayTransaction:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - ["*"]
+    respRefs: []
+  trace_transaction:
+    finalized: false
+    realtime: false
+    reqRefs:
+      - ["*"]
+    respRefs: []

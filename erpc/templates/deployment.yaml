@@ -1,0 +1,124 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "erpc.fullname" . }}
+  labels:
+    {{- include "erpc.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "erpc.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "erpc.selectorLabels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      serviceAccountName: default
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: erpc
+          securityContext:
+            {{- include "erpc.containerSecurityContext" . | trim | nindent 12 }}
+          image: {{ .Values.image.name }}:{{ .Values.image.tag }}@sha256:{{ .Values.image.hash }}
+          imagePullPolicy: IfNotPresent
+          command: ["/erpc-server", "--config", "/erpc/erpc.yaml"]
+          {{- $primarySecret := or .Values.config.primary.secretName .Values.config.primary.secretKey }}
+          env:
+            # CVE-2026-98432: Go >= 1.24 listens with MPTCP by default; keep plain TCP (same as the other charts)
+            - name: GODEBUG
+              value: multipathtcp=0
+            {{- with .Values.goMemLimit }}
+            - name: GOMEMLIMIT
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if $primarySecret }}
+            - name: BASE_PRIMARY_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "erpc.config.primary.secretName is required with primary.secretKey" .Values.config.primary.secretName }}
+                  key: {{ required "erpc.config.primary.secretKey is required with primary.secretName" .Values.config.primary.secretKey }}
+            {{- end }}
+            {{- if .Values.config.failover.enabled }}
+            - name: BASE_FAILOVER_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "erpc.config.failover.secretName is required when failover is enabled" .Values.config.failover.secretName }}
+                  key: {{ required "erpc.config.failover.secretKey is required when failover is enabled" .Values.config.failover.secretKey }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.httpPort }}
+            - name: metrics
+              containerPort: {{ .Values.service.metricsPort }}
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /erpc/erpc.yaml
+              subPath: erpc.yaml
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+{{- if .Values.prefetch.enabled }}
+        - name: prefetch
+          securityContext:
+            {{- include "erpc.containerSecurityContext" . | trim | nindent 12 }}
+          image: {{ .Values.prefetch.image.name }}:{{ .Values.prefetch.image.tag }}@sha256:{{ .Values.prefetch.image.hash }}
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "/prefetch/prefetch.sh"]
+          resources:
+            requests:
+              cpu: "20m"
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: config
+              mountPath: /prefetch/prefetch.sh
+              subPath: prefetch.sh
+              readOnly: true
+{{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "erpc.fullname" . }}
+            defaultMode: 0555
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

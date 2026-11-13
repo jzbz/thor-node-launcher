@@ -352,6 +352,10 @@ you know what you are doing and want to run each chart separately (not recommend
 - bifrost: Bifrost service
 - midgard: Midgard API service
 
+### Optional services
+
+- erpc: eRPC caching proxy for bifrost's BASE scanner, off by default. See [erpc/README.md](./erpc/README.md).
+
 ### External services:
 
 - \*-daemon: Individual chain fullnode daemons
