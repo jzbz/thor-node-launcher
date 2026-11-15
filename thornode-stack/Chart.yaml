@@ -103,5 +103,5 @@ dependencies:
 
   - name: erpc
     repository: file://../erpc
-    version: 0.1.0
+    version: 0.2.0
     condition: erpc.enabled

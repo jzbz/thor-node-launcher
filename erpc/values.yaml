@@ -30,6 +30,8 @@ prefetch:
   # each poll of /status/scanner makes bifrost query every chain head, so keep it gentle
   intervalSeconds: 2
   statusTimeoutSeconds: 10
+  # with config.unfinalized.enabled: warm up to this many blocks below the tip (instead of stopping at the finalized head)
+  tipGap: 4
 
 config:
   logLevel: warn
@@ -44,6 +46,15 @@ config:
   cache:
     maxItems: 400000
     maxTotalSize: 1GB
+  # Optional short-TTL cache for unfinalized scan data: blocks with transactions (eth_getBlockByNumber(N, true)) and
+  # eth_getBlockReceipts above the finalized head. Headers stay live, so bifrost's canonical check still reads the
+  # upstream; the TTL bounds how long a reorged block body can be served. Lets the prefetch warm up to
+  # prefetch.tipGap blocks below the tip instead of stopping at the finalized head.
+  unfinalized:
+    enabled: false
+    ttl: 12s
+    maxItems: 50000
+    maxTotalSize: 512MB
   # Upstream health gate applied before the primary/fallback tier pick (see the selectionPolicy in the ConfigMap):
   # an upstream with more than minSamples requests and an error or throttle rate above these is excluded.
   health:
@@ -73,6 +84,23 @@ config:
     # the primary). true: the failover also takes broadcasts when the primary fails them; a duplicate is harmless
     # for bifrost, which treats 'already known' and 'nonce too low' as a sent transaction.
     broadcast: false
+    # true: tag the failover as a second primary; the upstream order is reshuffled at every selection-policy
+    # evaluation (eRPC's evalInterval), so the load alternates between both healthy upstreams over
+    # time (more throughput, rate limits shared). The health gate still excludes a failing one. Broadcasts still
+    # follow `broadcast`.
+    asPrimary: false
+  # Optional hdr-fast: send block/header reads that eRPC does not classify as finalized (eth_getBlockByNumber,
+  # eth_getBlockByHash, eth_getHeaderByNumber, eth_getHeaderByHash) to the failover upstream first, the other upstream
+  # second. Use it when the failover has the lower RTT: above the finalized head bifrost makes these reads live, one
+  # block at a time, so their RTT bounds the scan pace. Requires failover.enabled. Unfinalized
+  # eth_getBlockByNumber(N, true) follows the same route (the policy context has no params).
+  hdrFast:
+    enabled: false
+    methods:
+      - eth_getBlockByNumber
+      - eth_getBlockByHash
+      - eth_getHeaderByNumber
+      - eth_getHeaderByHash
 
 service:
   type: ClusterIP

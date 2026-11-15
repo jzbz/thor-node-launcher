@@ -41,7 +41,7 @@ With `thornode.bifrost.erpc.enabled: true`, **all** of bifrost's BASE traffic go
 - **Probes and `ignoreMethods`**: in eRPC 0.3.0 a mirrored probe is sent to the excluded upstream before the upstream's `ignoreMethods` filter applies. Bifrost only sends read and broadcast methods, so keep eRPC reachable from bifrost only (enable `networkPolicy`) rather than relying on `ignoreMethods`.
 - **Prefetch sidecar** (busybox): reads bifrost's BASE `block_scanner_height` from `:6040/status/scanner` and warms scan+1..scan+64 (only up to the finalized head), 6 blocks in flight, 3 calls each (block with transactions, receipts, header). If bifrost's scan height goes down (rewind or new floor), the window restarts from the new height.
 - **eRPC 0.3.0 specifics**:
-  - The negated tag pattern `!tier:fallback` does not match in 0.3.0, so the primary upstream is tagged `tier:primary` and selected with `preferTag('tier:primary', { minHealthy: 1, fallback: 'tier:fallback' })`, after the health exclusion above.
+  - The negated tag pattern `!tier:fallback` does not match in 0.3.0, so the primary upstream is tagged `tier:primary` and ordered first with `sortBy`, after the health exclusion above.
   - `eth_getHeaderByNumber` has no built-in block reference in 0.3.0 (never cached). `files/erpc-0.3.0-methods.yaml` is the full built-in method table (from `erpc-server dump`) with `eth_getHeaderByNumber` added. `methods.definitions` replaces the built-in table, so the file must stay complete. Regenerate it when bumping the eRPC image.
 
 ## Enable
@@ -120,6 +120,47 @@ Pick the upstream with the lowest RTT you can get: it still bounds the pace abov
   - bifrosts in other namespaces: list them in `networkPolicy.allowedNamespaces` (ingress to eRPC and prefetch egress to their :6040);
   - in-cluster, private-range or non-443 upstreams, including the default `base-daemon:8545`: add rules to `networkPolicy.extraEgress` (example in `values.yaml`).
 - Metrics: Prometheus format on port 4001 (`/metrics`).
+- Speed settings, all off by default: see [Speed settings](#speed-settings).
+
+## Speed settings
+
+All off by default; with them off the chart renders exactly as before. They matter once bifrost is near the finalized head, where the finalized-only cache no longer helps.
+
+- `config.unfinalized.enabled` (`ttl`, `maxItems`, `maxTotalSize`): also caches blocks with transactions (`eth_getBlockByNumber(N, true)`) and `eth_getBlockReceipts` above the finalized head, for `ttl`. Headers are still never cached above the finalized head, so bifrost's canonical check reads the upstream live: a block that reorgs inside the TTL fails that check and bifrost retries it. With it on, the prefetch warms up to `prefetch.tipGap` blocks below the tip instead of stopping at the finalized head, and re-walks its whole window every pass because unfinalized entries expire: an unfinalized block bifrost has not reached yet is fetched again once per `ttl`, and a block that has finalized since it was warmed is warmed again into the permanent cache (with its header). Blocks already in the permanent cache are re-requested too, but those are in-memory cache hits; walking from the scan height every pass (rather than from a cursor) keeps the window correct even when eRPC's own view of the finalized head lags the one the prefetch reads, or moves back when the upstreams disagree.
+  - Limits: the block body and its receipts are separate cache entries keyed by block number, and blocks eRPC cannot classify yet (finality `unknown`, e.g. ahead of its last polled head) are cached under the same TTL. After a reorg inside the TTL, bifrost can be served the orphaned body or receipts until the entries expire. Keep `ttl` short (seconds to tens of seconds); BASE reorgs above the finalized head are rare.
+- `prefetch.tipGap` (4): how close to the tip the prefetch warms when `config.unfinalized.enabled` is on. Unused otherwise.
+- `config.failover.asPrimary` (requires `config.failover.enabled`): tags the failover as a second primary. The upstream order is reshuffled at every selection-policy evaluation (eRPC's `evalInterval`), not per request, so the load alternates between both healthy upstreams over time. More throughput, and per-endpoint rate limits are shared. The health gate still excludes an upstream that fails or throttles. Broadcasts still follow `config.failover.broadcast`.
+- `config.hdrFast.enabled` (requires `config.failover.enabled`): above the finalized head bifrost reads one header per block live (`eth_getBlockByNumber(N, false)`, or `eth_getHeaderByNumber`), so the RTT of those reads bounds the scan pace. hdr-fast sends them (and, because eRPC's selection policy cannot see params, unfinalized `eth_getBlockByNumber(N, true)` too) to the failover upstream first and the other upstream second. It switches the selection policy to `evalScope: network-method-finality`, so it is evaluated per method and finality: reads eRPC classifies as finalized keep the normal order (they are cache hits once warmed). Use it when the failover upstream has the lower RTT.
+
+### Production profile
+
+What we run on mainnet: one eRPC serving three bifrosts, a ~180 ms primary and a ~65-120 ms failover (API key in the `bifrost` secret):
+
+```yaml
+erpc:
+  enabled: true
+  config:
+    failover:
+      enabled: true
+      secretName: bifrost
+      secretKey: <key-holding-the-failover-url>
+      asPrimary: true
+      # optional: we also let the failover take broadcasts; the default (false) keeps them on the primary
+      broadcast: true
+    hdrFast:
+      enabled: true
+    unfinalized:
+      enabled: true
+      ttl: 30s
+  prefetch:
+    tipGap: 4
+    concurrency: 12
+    scannerStatusUrls:
+      - http://bifrost:6040/status/scanner
+      - http://bifrost.<other-namespace>.svc.cluster.local:6040/status/scanner
+```
+
+With this, each of the three scanners keeps pace with BASE (about 5 blocks per second) instead of losing ground, and holds near BASE's finalized head (about 19 minutes behind the tip); before these settings each fell further behind every hour. Above the finalized head each block still needs about two live header reads, so the failover's RTT sets the ceiling there. The failover's request volume roughly doubles with `asPrimary`, so check its rate limit (HTTP 429s are retried on the other upstream, but count against `maxThrottleRate`).
 
 ## Verify
 
@@ -151,6 +192,8 @@ Reverse order of enabling:
 1. Set `thornode.bifrost.erpc.enabled: false` and run `make install`. Bifrost goes back to whatever `BIFROST_CHAINS_BASE_RPC_HOST` you set in `thornode.bifrost.env` or `thornode.bifrost.secretEnv`.
 2. Set `erpc.enabled: false` and run `make install` to remove the eRPC objects.
 
-## Testing failover
+## Tests
 
 `erpc/test/failover-test.sh` (needs helm, docker and python3 with PyYAML) runs the pinned eRPC image between two synthetic upstreams. It reads which upstream answered from each block's `extraData` and checks that the primary serves everything while healthy (the idle failover gets no block reads), that a sustained 3-minute primary outage is served by the failover with no client errors at any point, that a broadcast the primary fails before it is excluded reaches exactly one upstream and none reaches the failover during the outage, and that the primary serves again after recovery.
+
+`erpc/test/speed-settings-test.sh` (same requirements) runs the pinned eRPC and busybox images with `config.unfinalized` (6 s TTL), `config.hdrFast`, `config.failover.asPrimary` and the rendered prefetch script, against two synthetic upstreams that return one transaction, receipt and log per block. It checks that unfinalized header reads go to the failover first and fall back to the primary with no client errors while the failover is down (and return after it recovers); that unfinalized bodies and receipts are cached for the TTL and fetched again after it, while headers above the finalized head are never cached; that after a simulated reorg the numbered header is live at once and the body and receipts match it after the TTL; that reads reach both upstreams over time while broadcasts stay on the primary; and that the prefetch warms the window (no headers above finality), refreshes it after the TTL, warms headers once blocks finalize, follows a scanner rewind and retries failed warms.

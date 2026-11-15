@@ -1,3 +1,9 @@
+{{- if and .Values.config.hdrFast.enabled (not .Values.config.failover.enabled) }}
+{{- fail "erpc.config.hdrFast.enabled requires erpc.config.failover.enabled (hdr-fast routes to the failover upstream)" }}
+{{- end }}
+{{- if and .Values.config.failover.asPrimary (not .Values.config.failover.enabled) }}
+{{- fail "erpc.config.failover.asPrimary requires erpc.config.failover.enabled" }}
+{{- end -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -12,9 +18,15 @@ data:
       port: {{ .Values.service.metricsPort }}
     server:
       httpPortV4: {{ .Values.service.httpPort }}
+{{- if .Values.config.unfinalized.enabled }}
+    # Cache = finalized data (reorg-immune) + a short window for tip reads + unfinalized blocks with txs and receipts
+    # for {{ .Values.config.unfinalized.ttl }}. Headers between the finalized head and the tip are never cached, so bifrost's
+    # canonical check (eth_getHeaderByNumber(N)) always sees the upstream's live answer for unfinalized N.
+{{- else }}
     # Cache = finalized data only (reorg-immune) + a short window for tip reads.
     # Nothing between the finalized head and the tip is cached, so bifrost's canonical check
     # (eth_getHeaderByNumber(N)) always sees the upstream's live answer for unfinalized N.
+{{- end }}
     database:
       evmJsonRpcCache:
         connectors:
@@ -28,7 +40,46 @@ data:
             memory:
               maxItems: 1000
               maxTotalSize: 64MB
+{{- if .Values.config.unfinalized.enabled }}
+          # recent (not yet finalized) scan data, short TTL: lets the prefetch keep bifrost close to the tip
+          - id: mem-unfinalized
+            driver: memory
+            memory:
+              maxItems: {{ .Values.config.unfinalized.maxItems }}
+              maxTotalSize: {{ .Values.config.unfinalized.maxTotalSize }}
+{{- end }}
         policies:
+{{- if .Values.config.unfinalized.enabled }}
+          # Unfinalized scan data (blocks with txs + receipts ONLY), TTL {{ .Values.config.unfinalized.ttl }}. Headers and
+          # getBlockByNumber(N,false) are never cached above finality, so bifrost's canonical check always reads the live
+          # upstream: a block that reorgs inside the TTL fails that check and is retried; nothing stale outlives the TTL.
+          - connector: mem-unfinalized
+            network: "*"
+            method: "eth_getBlockByNumber"
+            params: ["*", true]
+            finality: unfinalized
+            empty: ignore
+            ttl: {{ .Values.config.unfinalized.ttl }}
+          - connector: mem-unfinalized
+            network: "*"
+            method: "eth_getBlockByNumber"
+            params: ["*", true]
+            finality: unknown
+            empty: ignore
+            ttl: {{ .Values.config.unfinalized.ttl }}
+          - connector: mem-unfinalized
+            network: "*"
+            method: "eth_getBlockReceipts"
+            finality: unfinalized
+            empty: ignore
+            ttl: {{ .Values.config.unfinalized.ttl }}
+          - connector: mem-unfinalized
+            network: "*"
+            method: "eth_getBlockReceipts"
+            finality: unknown
+            empty: ignore
+            ttl: {{ .Values.config.unfinalized.ttl }}
+{{- end }}
           # irreversible: blocks/receipts/headers at or below the upstream's finalized head; never empties
           - connector: mem-finalized
             network: "*"
@@ -87,13 +138,21 @@ data:
             # bounded sample of requests to an excluded upstream so its samples stay fresh past the 1-minute metrics
             # window (no re-selection while still down) and it is re-admitted once the probes succeed.
             selectionPolicy:
+{{- if .Values.config.hdrFast.enabled }}
+              # hdr-fast: evaluate per (method, finality) so ctx.method / ctx.finality are set (the default scope
+              # "network" always sees method "*")
+              evalScope: network-method-finality
+{{- end }}
               evalFunc: |
                 (upstreams, ctx) => upstreams
                   .excludeIf(all(samplesAbove({{ .Values.config.health.minSamples }}), errorRateAbove({{ .Values.config.health.maxErrorRate }})))
                   .excludeIf(all(samplesAbove({{ .Values.config.health.minSamples }}), throttleRateAbove({{ .Values.config.health.maxThrottleRate }})))
                   .whenEmpty(() => upstreams)
                   .sortBy(u => ((u.tags || []).indexOf('tier:primary') >= 0 ? 0 : 1))
-                  .probeExcluded({ sampleRate: {{ .Values.config.health.probeSampleRate }}, minSamples: {{ .Values.config.health.probeMinSamples }}, minSamplesWindow: '60s', maxConcurrent: {{ .Values.config.health.probeMaxConcurrent }}, timeout: '10s' })
+                  .probeExcluded({ sampleRate: {{ .Values.config.health.probeSampleRate }}, minSamples: {{ .Values.config.health.probeMinSamples }}, minSamplesWindow: '60s', maxConcurrent: {{ .Values.config.health.probeMaxConcurrent }}, timeout: '10s' }){{- if .Values.config.failover.asPrimary }}
+                  .shuffle(){{- end }}{{- if .Values.config.hdrFast.enabled }}
+                  .if(methodMatches({{ .Values.config.hdrFast.methods | toJson | replace "\"" "'" }}) && !isFinalityRequest(),
+                      u => u.byId('{{ .Values.config.failover.id }}').concat(u.excludeId('{{ .Values.config.failover.id }}'))){{- end }}
         upstreams:
           - id: {{ .Values.config.primary.id }}
             {{- if or .Values.config.primary.secretName .Values.config.primary.secretKey }}
@@ -118,7 +177,12 @@ data:
           - id: {{ .Values.config.failover.id }}
             # read from a secret at runtime (the URL never lands in git or this ConfigMap)
             endpoint: ${BASE_FAILOVER_URL}
+            {{- if .Values.config.failover.asPrimary }}
+            # asPrimary: a second primary, reads spread across both healthy upstreams
+            tags: ["tier:primary"]
+            {{- else }}
             tags: ["tier:fallback"]
+            {{- end }}
             evm:
               chainId: {{ .Values.config.chainId }}
               skipSyncingCheck: true
@@ -138,9 +202,15 @@ data:
     # Look-ahead prefetch. For each served bifrost, read its BASE scan height and warm blocks scan+1 .. scan+AHEAD
     # THROUGH eRPC, at most CONC blocks in flight: eth_getBlockByNumber with txs, eth_getBlockReceipts, and both
     # header forms bifrost's canonical check may use (eth_getHeaderByNumber, and eth_getBlockByNumber(N, false)
+{{- if .Values.config.unfinalized.enabled }}
+    # which go-ethereum's HeaderByNumber sends). Blocks up to TIPGAP below the tip are warmed (headers only up to the
+    # finalized head: above it they stay live), and the whole window is re-walked every pass because unfinalized
+    # entries expire.
+{{- else }}
     # which go-ethereum's HeaderByNumber sends). Only blocks at or below the finalized head are warmed: the cache
     # keeps nothing above it. A block whose warm calls did not all return a result is retried on the next pass;
     # the cursor never moves past a failed block.
+{{- end }}
     U="http://127.0.0.1:{{ .Values.service.httpPort }}/main/evm/{{ .Values.config.chainId }}"
     # one scanner-status URL per bifrost served; each gets its own look-ahead window
     URLS="{{ join " " .Values.prefetch.scannerStatusUrls }}"
@@ -156,9 +226,19 @@ data:
       h=$(printf '0x%x' "$1")
       (post "$(req eth_getBlockByNumber "[\"$h\",true]")" | okres) & a=$!
       (post "$(req eth_getBlockReceipts "[\"$h\"]")" | okres) & b=$!
+{{- if .Values.config.unfinalized.enabled }}
+      c=""
+      # headers are cached only at/below finality (FIN is set per pass): above it they must stay live for bifrost's check
+      if [ "$1" -le "$FIN" ]; then
+        (post "$(req eth_getBlockByNumber "[\"$h\",false]")" | okres) & c=$!
+        # compact header method: optional on some upstreams, so its failure does not fail the block
+        post "$(req eth_getHeaderByNumber "[\"$h\"]")" >/dev/null &
+      fi
+{{- else }}
       (post "$(req eth_getBlockByNumber "[\"$h\",false]")" | okres) & c=$!
       # compact header method: optional on some upstreams, so its failure does not fail the block
       post "$(req eth_getHeaderByNumber "[\"$h\"]")" >/dev/null &
+{{- end }}
       r=0; for p in $a $b $c; do wait "$p" || r=1; done; wait
       return $r
     }
@@ -177,7 +257,19 @@ data:
           if [ "$sh" -lt "$prev" ] || [ "$next" -gt $((sh + AHEAD + 1)) ]; then next=0; fi
           fin=$(printf '%d' "$fh")
           start=$((sh + 1)); [ "$next" -gt "$start" ] && start=$next
+{{- if .Values.config.unfinalized.enabled }}
+          FIN=$fin
+          # unfinalized entries expire after the TTL: re-walk the whole window each pass (live entries are cache hits,
+          # expired ones are fetched again) instead of trusting the cursor (the next/failed cursor is unused in this mode)
+          start=$((sh + 1))
+          # unfinalized blocks are cached too (short TTL): warm up to TIPGAP blocks below the tip
+          cap=$fin
+          th=$(post "$(req eth_blockNumber '[]')" | tr -d ' \n' | sed -n 's/.*"result":"\(0x[0-9a-fA-F]*\)".*/\1/p')
+          [ -n "$th" ] && cap=$(( $(printf '%d' "$th") - {{ int .Values.prefetch.tipGap }} ))
+          end=$((sh + AHEAD)); [ "$end" -gt "$cap" ] && end=$cap
+{{- else }}
           end=$((sh + AHEAD)); [ "$end" -gt "$fin" ] && end=$fin
+{{- end }}
           n=$start; failed=0
           while [ "$n" -le "$end" ]; do
             pids=""; hs=""; i=0
