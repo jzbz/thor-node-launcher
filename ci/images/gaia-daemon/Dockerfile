@@ -2,12 +2,13 @@
 # Build
 ########################################################################################
 
-# Gaia v29.0.1 is the binary for the v29.0.0 software upgrade at height 33618500 (upstream
-# asks operators to use v29.0.1 instead of v29.0.0: same code rebuilt with Go 1.26.10 for
-# GO-2026-6809 in crypto/x509). From v29 the release ships the static linux/amd64 binary
-# directly (gaiad-v${VERSION}-linux-amd64, no tarball), signed with the Gaia release key
-# (https://github.com/cosmos/security/tree/main/release/gaia/signing). We pin the binary
-# checksum and verify the detached signature against the vendored public key.
+# Gaia v29.1.0 is the binary for the v29.1.0 software upgrade (Cosmos Hub proposal 1061,
+# height 33935300, ~2026-11-18 12:40 UTC): state-breaking fix for legacy ParameterChangeProposal
+# decoding plus wasmd 0.60.10 / wasmvm 2.3.6. Like v29.0.1 the release ships the static
+# linux/amd64 binary directly (gaiad-v${VERSION}-linux-amd64, no tarball), signed with the Gaia
+# release key (https://github.com/cosmos/security/tree/main/release/gaia/signing). We pin the
+# binary checksum (= the linux/amd64 checksum in the on-chain upgrade plan) and verify the
+# detached signature against the vendored public key.
 #
 # The 28.2.0 and 28.3.0 security builds were only published to
 # https://hub-security-binary-distribution.s3.us-east-2.amazonaws.com/v${VERSION}; public
@@ -29,7 +30,7 @@ RUN gpg --batch --show-keys --with-colons cosmos-release.asc > keys.txt && \
   grep -q "^fpr:::::::::${RELEASE_SIGNING_FINGERPRINT}:$" keys.txt && \
   gpg --batch --dearmor -o cosmos-release.gpg cosmos-release.asc
 
-ARG BINARY_SHA256=f8d6b758e242b13344eb00c5676301bc44052c146f782b0b4b7058b308da01a9
+ARG BINARY_SHA256=bba80bdeeede77af5f32e545080ee4e94988b4ffb2820fb7b28a8fd45eb15a44
 RUN VERSION="$(sed 's/-.*//' /version)" && \
   BASE_URL="https://github.com/cosmos/gaia/releases/download/v${VERSION}" && \
   BIN="gaiad-v${VERSION}-linux-amd64" && \
