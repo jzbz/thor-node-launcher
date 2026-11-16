@@ -269,6 +269,12 @@ data:
     SERVICE=$2
     CONFIGMAP=$3
 
+    {{- if .Values.global.externalIP }}
+    # Static external IP provided via global.externalIP: use it directly and skip
+    # detection. Required when the gateway LoadBalancer is disabled (the LoadBalancer
+    # branch below polls forever otherwise) and for bare-metal / single-node clusters.
+    external_ip="{{ .Values.global.externalIP }}"
+    {{- else }}
     if [ "$HOST_NETWORK" = "true" ]; then
       external_ip=$(curl -s https://whatismyip.akamai.com)
     else
@@ -279,6 +285,11 @@ data:
         external_ip=$(kubectl get svc "$SERVICE" -o jsonpath='{.spec.clusterIP}')
       elif [ "$type" = "NodePort" ]; then
         external_ip=$(kubectl get nodes --selector=kubernetes.io/role!=master -o jsonpath='{.items[0].status.addresses[?(@.type=="ExternalIP")].address}')
+        # Bare-metal / single-node clusters often expose no ExternalIP on the node;
+        # fall back to InternalIP so the daemon gets a usable address instead of "".
+        if [ -z "$external_ip" ]; then
+          external_ip=$(kubectl get nodes --selector=kubernetes.io/role!=master -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
+        fi
       elif [ "$type" = "LoadBalancer" ]; then
         # Hack TODO remove when this is fixed here https://github.com/kubernetes/kubernetes/issues/82595
         kubectl annotate svc "$SERVICE" service.beta.kubernetes.io/aws-load-balancer-cross-zone-load-balancing-enabled=false --overwrite
@@ -296,6 +307,7 @@ data:
         done
       fi
     fi
+    {{- end }}
 
     kubectl create configmap "$CONFIGMAP" --from-literal=externalIP="$external_ip" --dry-run=client -o yaml | kubectl apply -f -
 

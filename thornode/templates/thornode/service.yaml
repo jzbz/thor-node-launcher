@@ -21,22 +21,37 @@ spec:
       port: {{ .Values.service.port.api }}
       targetPort: api
       protocol: TCP
+      {{- with .Values.service.nodePort.api }}
+      nodePort: {{ . }}
+      {{- end }}
     - name: p2p
       port: {{ include "thornode.p2p" . }}
       targetPort: p2p
       protocol: TCP
+      {{- with .Values.service.nodePort.p2p }}
+      nodePort: {{ . }}
+      {{- end }}
     - name: rpc
       port: {{ include "thornode.rpc" . }}
       targetPort: rpc
       protocol: TCP
+      {{- with .Values.service.nodePort.rpc }}
+      nodePort: {{ . }}
+      {{- end }}
     - name: grpc
       port: {{ include "thornode.grpc" . }}
       targetPort: grpc
       protocol: TCP
+      {{- with .Values.service.nodePort.grpc }}
+      nodePort: {{ . }}
+      {{- end }}
     - name: ebifrost
       port: {{ include "thornode.ebifrost" . }}
       targetPort: ebifrost
       protocol: TCP
+      {{- with .Values.service.nodePort.ebifrost }}
+      nodePort: {{ . }}
+      {{- end }}
     - name: prometheus
       port: 26660
       targetPort: prometheus

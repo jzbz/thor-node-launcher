@@ -8,10 +8,36 @@ validator: true
 midgard: false
 rpc:
   enabled: true
+  # Coarse switch; the backwards-compatible default for both fine knobs below.
+  #   true  = restrict the surface to health/status AND rate-limit.
+  #   false = expose the FULL Tendermint RPC AND no rate-limit.
   limited: true
+  # Fine-grained overrides. Leave UNSET to inherit `limited`; set either one to
+  # change that axis alone. An explicit false is honored (unlike a `default`-based
+  # fallback). Behind an edge proxy that already rate-limits on the real client IP,
+  # set rateLimited:false but keep apiLimited:true so the surface stays restricted
+  # (see docs/Bring-Your-Own-Proxy.md).
+  #   rateLimited: true   # limit_conn / limit_rate / limit_req
+  #   apiLimited:  true   # health/status only (true) vs full RPC (false)
 grpc:
   enabled: false
 api: false
+
+# bifrost API gateway (port 6040) — only served when validator: true above.
+bifrost:
+  # Coarse switch; mirrors rpc.limited and is the default for both fine knobs below.
+  #   true  = restrict the surface to /ping, /p2pid, /status/* AND rate-limit.
+  #   false = expose the FULL bifrost API AND no rate-limit.
+  # Set false when a fronting proxy already rate-limits at its edge on the real
+  # client IP: behind DNAT/SNAT the gateway sees one collapsed source IP, so its
+  # per-IP limiter would throttle all peers together (see
+  # docs/Bring-Your-Own-Proxy.md).
+  limited: true
+  # Fine-grained overrides. Leave UNSET to inherit `limited`; set either one to
+  # change that axis alone. An explicit false is honored. Exposing the full bifrost
+  # API is rarely wanted — keep apiLimited restricted unless you know you need it.
+  #   rateLimited: true   # limit_req (1r/s)
+  #   apiLimited:  true   # whitelist (true) vs full bifrost API (false)
 
 # whitelistIPs contains a list of allowed IP addresses or CIDRs. Defaults to allow all
 # traffic if not provided.
@@ -30,6 +56,22 @@ fullnameOverride: ""
 
 service:
   type: LoadBalancer # or ClusterIP for internal-only gateway
+  # Optional fixed NodePort per named port. Only emitted when set, so the default
+  # (empty) is byte-identical to today (Kubernetes auto-assigns). Requires
+  # service.type NodePort or LoadBalancer. Lets a fronting proxy DNAT to stable
+  # gateway ports without a post-install `kubectl patch` — pair with type: NodePort
+  # to front the gateway without a LoadBalancer (see docs/Bring-Your-Own-Proxy.md).
+  # Keys are the port names below.
+  # Example:
+  #   rpc: 31147          # thornode RPC (27147)
+  #   p2p: 31146          # thornode P2P (27146)
+  #   bifrost-api: 30640  # bifrost API (6040)
+  #   bifrost-p2p: 30540  # bifrost TSS P2P (5040)
+  #   http: 30080         # gateway healthz (80)
+  #   midgard: 30800      # midgard (8080)
+  #   api: 31317          # thornode API (1317)
+  #   grpc: 31090         # thornode gRPC (9090)
+  nodePort: {}
   annotations: {}
   port:
     bifrost:
@@ -104,6 +146,10 @@ tolerations: []
 affinity: {}
 
 global:
+  # Static public IP; see the thornode chart's global.externalIP. When set,
+  # external-ip.sh writes it directly and skips LoadBalancer polling. Empty =
+  # auto-detect (default).
+  externalIP: ""
   images:
     alpineK8s:
       tag: 1.25.16

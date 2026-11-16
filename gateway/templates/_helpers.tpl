@@ -113,3 +113,42 @@ P2P Port
     {{ .Values.service.port.mainnet.p2p}}
 {{- end -}}
 {{- end -}}
+
+{{/*
+Effective fine-grained limit toggles.
+
+Each returns "true" when the control is ON and "" (empty, falsy) when OFF, so
+callers test them with `if (include "gateway.rpc.rateLimited" .)`. Do NOT compare
+the result to a boolean — a non-empty string such as "false" reads as truthy.
+
+Resolution is via `hasKey`, NOT sprig `default`: `default` treats an explicit
+`false` as unset, which would silently ignore e.g. `rpc.rateLimited: false`.
+
+Each fine knob inherits its coarse switch when unset: rpc.* inherit rpc.limited,
+bifrost.* inherit bifrost.limited. Both coarse switches gate BOTH axes (surface
+and rate), so `limited: false` fully opens that server; the fine knobs let you
+change one axis alone.
+*/}}
+{{- define "gateway.rpc.rateLimited" -}}
+{{- $v := .Values.rpc.limited -}}
+{{- if hasKey .Values.rpc "rateLimited" -}}{{- $v = .Values.rpc.rateLimited -}}{{- end -}}
+{{- if $v -}}true{{- end -}}
+{{- end -}}
+
+{{- define "gateway.rpc.apiLimited" -}}
+{{- $v := .Values.rpc.limited -}}
+{{- if hasKey .Values.rpc "apiLimited" -}}{{- $v = .Values.rpc.apiLimited -}}{{- end -}}
+{{- if $v -}}true{{- end -}}
+{{- end -}}
+
+{{- define "gateway.bifrost.rateLimited" -}}
+{{- $v := .Values.bifrost.limited -}}
+{{- if hasKey .Values.bifrost "rateLimited" -}}{{- $v = .Values.bifrost.rateLimited -}}{{- end -}}
+{{- if $v -}}true{{- end -}}
+{{- end -}}
+
+{{- define "gateway.bifrost.apiLimited" -}}
+{{- $v := .Values.bifrost.limited -}}
+{{- if hasKey .Values.bifrost "apiLimited" -}}{{- $v = .Values.bifrost.apiLimited -}}{{- end -}}
+{{- if $v -}}true{{- end -}}
+{{- end -}}

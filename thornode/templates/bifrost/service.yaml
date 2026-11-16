@@ -21,10 +21,16 @@ spec:
       targetPort: http
       protocol: TCP
       name: http
+      {{- with .Values.bifrost.service.nodePort.http }}
+      nodePort: {{ . }}
+      {{- end }}
     - port: {{ .Values.bifrost.service.port.p2p }}
       targetPort: p2p
       protocol: TCP
       name: p2p
+      {{- with .Values.bifrost.service.nodePort.p2p }}
+      nodePort: {{ . }}
+      {{- end }}
     - name: prometheus
       port: 9000
       targetPort: prometheus

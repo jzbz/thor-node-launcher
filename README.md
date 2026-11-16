@@ -352,6 +352,15 @@ you know what you are doing and want to run each chart separately (not recommend
 - bifrost: Bifrost service
 - midgard: Midgard API service
 
+### Inbound networking
+
+The `gateway` chart provides a single public IP for inbound P2P. Alternatively, front
+the node with your own proxy (e.g. a VPS) and set the advertised IP with
+`global.externalIP` — either disable the `gateway` and DNAT to the node's NodePorts
+(pin them with `service.nodePort`), or keep the `gateway` for API-surface restriction
+and rate-limit at the proxy edge. See
+[Bring-Your-Own-Proxy.md](./docs/Bring-Your-Own-Proxy.md).
+
 ### Optional services
 
 - erpc: eRPC caching proxy for bifrost's BASE scanner, off by default. See [erpc/README.md](./erpc/README.md).

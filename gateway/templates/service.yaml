@@ -29,43 +29,67 @@ spec:
       targetPort: http
       protocol: TCP
       name: http
+      {{- with .Values.service.nodePort.http }}
+      nodePort: {{ . }}
+      {{- end }}
     {{- if .Values.validator }}
     - port: {{ .Values.service.port.bifrost.api }}
       targetPort: bifrost-api
       protocol: TCP
       name: bifrost-api
+      {{- with (index .Values.service.nodePort "bifrost-api") }}
+      nodePort: {{ . }}
+      {{- end }}
     - port: {{ .Values.service.port.bifrost.p2p }}
       targetPort: bifrost-p2p
       protocol: TCP
       name: bifrost-p2p
+      {{- with (index .Values.service.nodePort "bifrost-p2p") }}
+      nodePort: {{ . }}
+      {{- end }}
     {{- end }}
     {{- if .Values.midgard }}
     - port: {{ .Values.service.port.midgard }}
       targetPort: midgard
       protocol: TCP
       name: midgard
+      {{- with .Values.service.nodePort.midgard }}
+      nodePort: {{ . }}
+      {{- end }}
     {{- end }}
     {{- if .Values.api }}
     - port: {{ .Values.service.port.api }}
       targetPort: api
       protocol: TCP
       name: api
+      {{- with .Values.service.nodePort.api }}
+      nodePort: {{ . }}
+      {{- end }}
     {{- end }}
     {{- if .Values.rpc.enabled }}
     - port: {{ include "gateway.rpc" . }}
       targetPort: rpc
       protocol: TCP
       name: rpc
+      {{- with .Values.service.nodePort.rpc }}
+      nodePort: {{ . }}
+      {{- end }}
     {{- end }}
     {{- if .Values.grpc.enabled }}
     - port: {{ include "gateway.grpc" . }}
       targetPort: grpc
       protocol: TCP
       name: grpc
+      {{- with .Values.service.nodePort.grpc }}
+      nodePort: {{ . }}
+      {{- end }}
     {{- end }}
     - port: {{ include "gateway.p2p" . }}
       targetPort: p2p
       protocol: TCP
       name: p2p
+      {{- with .Values.service.nodePort.p2p }}
+      nodePort: {{ . }}
+      {{- end }}
   selector:
     {{- include "gateway.selectorLabels" . | nindent 4 }}

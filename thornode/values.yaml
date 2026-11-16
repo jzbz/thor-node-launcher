@@ -58,6 +58,17 @@ fullnameOverride: ""
 
 service:
   type: ClusterIP
+  # Optional fixed NodePort per named port. Only emitted when set, so the default
+  # (empty) preserves today's behavior (Kubernetes auto-assigns). Requires
+  # service.type NodePort or LoadBalancer. Lets a fronting proxy DNAT to stable
+  # ports without a post-install `kubectl patch` (see docs/Bring-Your-Own-Proxy.md).
+  # Example:
+  #   api: 31317
+  #   p2p: 31146
+  #   rpc: 31147
+  #   grpc: 31090
+  #   ebifrost: 31051
+  nodePort: {}
   port:
     api: 1317
     mainnet:
@@ -129,6 +140,12 @@ prometheus:
   namespace: prometheus-system
 
 global:
+  # Static public IP for this node's advertised P2P address. When set, the
+  # external-ip.sh init writes it directly to the <name>-external-ip ConfigMap and
+  # skips all detection (LoadBalancer polling / NodePort node-IP lookup). This is
+  # the supported path when the gateway is disabled and a proxy fronts the node
+  # (see docs/Bring-Your-Own-Proxy.md). Empty = auto-detect (default).
+  externalIP: ""
   gateway:
     enabled: false
   images:
@@ -330,6 +347,12 @@ bifrost:
 
   service:
     type: ClusterIP
+    # Optional fixed NodePort per named port (see thornode service.nodePort above).
+    # Empty = auto-assign (default). Requires service.type NodePort/LoadBalancer.
+    # Example:
+    #   http: 30640
+    #   p2p: 30540
+    nodePort: {}
     port:
       p2p: 5040
       http: 6040
