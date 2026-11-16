@@ -10,4 +10,4 @@ echo "${TXIDS}"
 echo
 confirm
 
-thornode_exec /kube-scripts/retry.sh /kube-scripts/observe-tx-ins.sh "${TXIDS}"
+thornode_tx /kube-scripts/observe-tx-ins.sh "${TXIDS}"

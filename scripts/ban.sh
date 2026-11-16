@@ -63,4 +63,4 @@ else
 fi
 confirm
 
-thornode_exec /kube-scripts/ban.sh "$NODE_ADDRESS"
+thornode_tx /kube-scripts/ban.sh "$NODE_ADDRESS"

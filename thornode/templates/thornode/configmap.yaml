@@ -7,10 +7,12 @@ data:
     #!/bin/sh
 
     TRY=0
+    RC=0
 
     while [ $TRY -lt 5 ]
     do
       "$@" 2>/tmp/retry-out
+      RC=$?
 
       cat /tmp/retry-out
       if ! grep "account sequence mismatch" /tmp/retry-out >/dev/null; then
@@ -22,10 +24,158 @@ data:
       sleep 2
     done
 
+    # Propagate the wrapped command's exit code - previously the loop always
+    # exited 0, so callers reported success for failed commands.
+    exit "$RC"
+
   keyring-init.sh: |
     {{- /* nindent would turn the script's blank lines into whitespace-only lines, which yamllint rejects */ -}}
     {{- $script := include "thornode.keyringInitScript" . | nindent 4 }}
     {{- regexReplaceAll "(?m)^ +$" $script "" }}
+
+  broadcast.sh: |
+    #!/bin/sh
+
+    # broadcast.sh <subcommand> [args...] - sign and broadcast one THORChain
+    # transaction, then confirm it was included in a block. The common flags
+    # live here, after the subcommand, so caller arguments may end with
+    # "-- positionals"; extra flags such as --txids pass through unchanged.
+    #
+    # Exit status:
+    #   0  confirmed on-chain with result code 0, or the CLI had nothing to
+    #      broadcast (observe-tx-* when every observation is already sent)
+    #   1  failed - nothing was sent, it was rejected, or it failed on-chain
+    #   2  accepted into the local mempool but not seen in a block within
+    #      BROADCAST_CONFIRM_TIMEOUT seconds (default 90): outcome unknown, the
+    #      transaction may still land (e.g. once a halted chain resumes)
+    #
+    # Broadcast acceptance alone is not success: the CLI exits 0 when the
+    # transaction is rejected at CheckTx, and a transaction accepted by the
+    # LOCAL mempool with a stale sequence is dropped at the network tip
+    # silently - indistinguishable from success without the confirmation.
+
+    if [ $# -lt 1 ]; then
+      echo "usage: broadcast.sh <subcommand> [args...]" >&2
+      exit 1
+    fi
+    SUBCMD=$1
+    shift
+
+    CONFIRM_TIMEOUT=${BROADCAST_CONFIRM_TIMEOUT:-90}
+    case $CONFIRM_TIMEOUT in
+      '' | *[!0-9]*)
+        echo "BROADCAST_CONFIRM_TIMEOUT must be a whole number of seconds, got '$CONFIRM_TIMEOUT'" >&2
+        exit 1
+        ;;
+    esac
+
+    RPC="http://localhost:$THORNODE_SERVICE_PORT_RPC"
+
+    latest_height() {
+      curl -sf -m 10 "$RPC/status" | sed -n 's/.*"latest_block_height": *"\([0-9]*\)".*/\1/p'
+    }
+
+    # Refuse to sign while the node is catching up - the signer reads its
+    # account (number/sequence) from the local node, and a syncing node
+    # returns stale values.
+    if ! STATUS=$(curl -sf -m 10 "$RPC/status"); then
+      echo "THORNode RPC is not responding at $RPC - is the daemon running?" >&2
+      exit 1
+    fi
+    if ! echo "$STATUS" | grep -q '"catching_up": *false'; then
+      echo "THORNode is still catching up - wait for sync (catching_up=false) and retry" >&2
+      exit 1
+    fi
+
+    OUT=$(mktemp) || exit 1
+    trap 'rm -f "$OUT"' EXIT
+
+    # Sign and broadcast, retrying an account sequence mismatch: the sequence
+    # is read once at signing, so a mismatch only needs a fresh attempt.
+    # --output text is pinned because the checks below parse the YAML form
+    # (code:, txhash:). The flag default is json and client.toml can select
+    # either, so without the pin a node configured for json output would
+    # report every accepted transaction as rejected.
+    TRY=0
+    while :; do
+      printf "%s\n%s\n" "$SIGNER_PASSWD" "$SIGNER_PASSWD" | thornode tx thorchain "$SUBCMD" --from "$SIGNER_NAME" --keyring-backend file --chain-id "$CHAIN_ID" --yes --gas auto --gas-adjustment 2 --output text --node "tcp://localhost:$THORNODE_SERVICE_PORT_RPC" "$@" >"$OUT" 2>&1
+      RC=$?
+      cat "$OUT"
+      grep -q "account sequence mismatch" "$OUT" || break
+      TRY=$((TRY + 1))
+      if [ "$TRY" -ge 5 ]; then
+        echo "account sequence mismatch persisted after $TRY attempts" >&2
+        exit 1
+      fi
+      echo "Retrying account sequence mismatch, try $TRY..."
+      sleep 2
+    done
+
+    # A non-zero exit means the CLI stopped before returning a broadcast
+    # result: gas simulation, signing, or the RPC call itself failed.
+    if [ "$RC" -ne 0 ]; then
+      echo "thornode exited $RC before returning a broadcast result - see its error above." >&2
+      echo "A failure in gas simulation or signing means nothing was broadcast." >&2
+      exit 1
+    fi
+
+    # observe-tx-ins/-outs return 0 without broadcasting when this node has
+    # already sent every observation for the given txids. Matched on the exact
+    # line the CLI prints (x/thorchain/client/cli/tx.go), not on the absence of
+    # code:/txhash:, so unrecognised output still fails below.
+    if grep -qx "node has broadcast all observation versions" "$OUT"; then
+      echo "nothing to broadcast: this node has already sent every observation"
+      exit 0
+    fi
+
+    # The CLI exits 0 even when the transaction is rejected at CheckTx - only
+    # result code 0 is acceptance into the local mempool.
+    CODE=$(sed -n 's/^code: *//p' "$OUT")
+    if [ "$CODE" != "0" ]; then
+      if [ -n "$CODE" ]; then
+        echo "transaction rejected by CheckTx (code $CODE)" >&2
+      else
+        echo "no result code in thornode output - cannot tell whether the transaction was accepted" >&2
+      fi
+      exit 1
+    fi
+
+    # Acceptance only means the LOCAL mempool took it; confirm inclusion in a
+    # block before reporting success.
+    TXHASH=$(sed -n 's/^txhash: *//p' "$OUT" | tr -d '[:space:]')
+    if [ -z "$TXHASH" ]; then
+      echo "no txhash in broadcast output - cannot confirm inclusion" >&2
+      exit 1
+    fi
+    echo "waiting up to ${CONFIRM_TIMEOUT}s for on-chain confirmation of $TXHASH"
+    START_HEIGHT=$(latest_height)
+    DEADLINE=$(($(date +%s) + CONFIRM_TIMEOUT))
+    while [ "$(date +%s)" -lt "$DEADLINE" ]; do
+      sleep 6
+      RES=$(curl -s -m 10 "$RPC/tx?hash=0x$TXHASH" 2>/dev/null)
+      if echo "$RES" | grep -q '"height"'; then
+        if echo "$RES" | grep -Eq '"code": *[1-9]'; then
+          echo "transaction included but FAILED on-chain:" >&2
+          echo "$RES" >&2
+          exit 1
+        fi
+        echo "confirmed on-chain in block $(echo "$RES" | sed -n 's/.*"height": *"\([0-9]*\)".*/\1/p')"
+        exit 0
+      fi
+    done
+    END_HEIGHT=$(latest_height)
+    echo "transaction NOT observed by this node after ${CONFIRM_TIMEOUT}s (txhash $TXHASH)." >&2
+    if [ -n "$START_HEIGHT" ] && [ "$START_HEIGHT" = "$END_HEIGHT" ]; then
+      echo "No new block was produced while waiting (height $END_HEIGHT) - the chain looks" >&2
+      echo "halted. The transaction stays in this node's mempool and should be included" >&2
+      echo "once blocks resume (a daemon restart drops it); check an explorer for the" >&2
+      echo "txhash before resending." >&2
+    else
+      echo "The sequence may have been stale when signing (a recent tx still in flight)," >&2
+      echo "or this node fell behind after broadcasting - check an explorer for the" >&2
+      echo "txhash before retrying." >&2
+    fi
+    exit 2
 
   set-node-keys.sh: |
     #!/bin/sh
@@ -35,28 +185,28 @@ data:
     # reads it when the ed25519 key is not in the keyring yet.
     NODE_PUB_KEY_ED25519=$(thornode ed25519 <"${SIGNER_SEED_PHRASE_FILE:-/dev/null}")
     VALIDATOR=$(thornode tendermint show-validator | thornode pubkey --bech cons)
-    printf "%s\n%s\n" "$SIGNER_PASSWD" "$SIGNER_PASSWD" | thornode tx thorchain set-node-keys "$NODE_PUB_KEY" "$NODE_PUB_KEY_ED25519" "$VALIDATOR" --from "$SIGNER_NAME" --keyring-backend file --chain-id "$CHAIN_ID" --yes --gas auto --gas-adjustment 2 --node "tcp://localhost:$THORNODE_SERVICE_PORT_RPC"
+    exec /kube-scripts/broadcast.sh set-node-keys -- "$NODE_PUB_KEY" "$NODE_PUB_KEY_ED25519" "$VALIDATOR"
 
   set-ip-address.sh: |
     #!/bin/sh
 
     NODE_IP_ADDRESS=${1:-$(curl -s https://whatismyip.akamai.com)}
-    printf "%s\n%s\n" "$SIGNER_PASSWD" "$SIGNER_PASSWD" | thornode tx thorchain set-ip-address "$NODE_IP_ADDRESS" --from "$SIGNER_NAME" --keyring-backend file --chain-id "$CHAIN_ID" --yes --gas auto --gas-adjustment 2 --node "tcp://localhost:$THORNODE_SERVICE_PORT_RPC"
+    exec /kube-scripts/broadcast.sh set-ip-address -- "$NODE_IP_ADDRESS"
 
   set-version.sh: |
     #!/bin/sh
 
-    printf "%s\n%s\n" "$SIGNER_PASSWD" "$SIGNER_PASSWD" | thornode tx thorchain set-version --from "$SIGNER_NAME" --keyring-backend file --chain-id "$CHAIN_ID" --yes --gas auto --gas-adjustment 2 --node "tcp://localhost:$THORNODE_SERVICE_PORT_RPC"
+    exec /kube-scripts/broadcast.sh set-version
 
   pause.sh: |
     #!/bin/sh
 
-    printf "%s\n%s\n" "$SIGNER_PASSWD" "$SIGNER_PASSWD" | thornode tx thorchain pause-chain --from "$SIGNER_NAME" --keyring-backend file --chain-id "$CHAIN_ID" --yes --gas auto --gas-adjustment 2 --node "tcp://localhost:$THORNODE_SERVICE_PORT_RPC"
+    exec /kube-scripts/broadcast.sh pause-chain
 
   resume.sh: |
     #!/bin/sh
 
-    printf "%s\n%s\n" "$SIGNER_PASSWD" "$SIGNER_PASSWD" | thornode tx thorchain resume-chain --from "$SIGNER_NAME" --keyring-backend file --chain-id "$CHAIN_ID" --yes --gas auto --gas-adjustment 2 --node "tcp://localhost:$THORNODE_SERVICE_PORT_RPC"
+    exec /kube-scripts/broadcast.sh resume-chain
 
   relay.sh: |
     #!/bin/sh
@@ -66,7 +216,7 @@ data:
   mimir.sh: |
     #!/bin/sh
 
-    printf "%s\n%s\n" "$SIGNER_PASSWD" "$SIGNER_PASSWD" | thornode tx thorchain mimir --from "$SIGNER_NAME" --keyring-backend file --chain-id "$CHAIN_ID" --yes --gas auto --gas-adjustment 2 --node "tcp://localhost:$THORNODE_SERVICE_PORT_RPC" -- "$1" "$2"
+    exec /kube-scripts/broadcast.sh mimir -- "$1" "$2"
 
   upgrade-vote.sh: |
     #!/bin/sh
@@ -88,22 +238,22 @@ data:
             ;;
     esac
 
-    printf "%s\n%s\n" "$SIGNER_PASSWD" "$SIGNER_PASSWD" | thornode tx thorchain "$action" "$1" --from "$SIGNER_NAME" --keyring-backend file --chain-id "$CHAIN_ID" --yes --gas auto --gas-adjustment 2 --node "tcp://localhost:$THORNODE_SERVICE_PORT_RPC"
+    exec /kube-scripts/broadcast.sh "$action" -- "$1"
 
   ban.sh: |
     #!/bin/sh
 
-    printf "%s\n%s\n" "$SIGNER_PASSWD" "$SIGNER_PASSWD" | thornode tx thorchain ban "$1" --from "$SIGNER_NAME" --keyring-backend file --chain-id "$CHAIN_ID" --yes --gas auto --gas-adjustment 2 --node "tcp://localhost:$THORNODE_SERVICE_PORT_RPC"
+    exec /kube-scripts/broadcast.sh ban -- "$1"
 
   observe-tx-outs.sh: |
     #!/bin/sh
 
-    printf "%s\n%s\n" "$SIGNER_PASSWD" "$SIGNER_PASSWD" | thornode tx thorchain observe-tx-outs --from "$SIGNER_NAME" --keyring-backend file --chain-id "$CHAIN_ID" --yes --gas auto --gas-adjustment 2 --node "tcp://localhost:$THORNODE_SERVICE_PORT_RPC" --thornode-api https://gateway.liquify.com/chain/thorchain_api --txids "$1"
+    exec /kube-scripts/broadcast.sh observe-tx-outs --thornode-api https://gateway.liquify.com/chain/thorchain_api --txids "$1"
 
   observe-tx-ins.sh: |
     #!/bin/sh
 
-    printf "%s\n%s\n" "$SIGNER_PASSWD" "$SIGNER_PASSWD" | thornode tx thorchain observe-tx-ins --from "$SIGNER_NAME" --keyring-backend file --chain-id "$CHAIN_ID" --yes --gas auto --gas-adjustment 2 --node "tcp://localhost:$THORNODE_SERVICE_PORT_RPC" --thornode-api https://gateway.liquify.com/chain/thorchain_api --txids "$1"
+    exec /kube-scripts/broadcast.sh observe-tx-ins --thornode-api https://gateway.liquify.com/chain/thorchain_api --txids "$1"
 
   external-ip.sh: |
     #!/bin/bash
@@ -200,7 +350,7 @@ data:
 
     # patch the thornode version
     IMAGE_WITHOUT_VERSION=$(echo "$LAST_VERSION_IMAGE" | awk 'BEGIN {FS=OFS="-"} {$NF=""}1')
-    NEW_IMAGE=$(echo $IMAGE_WITHOUT_VERSION$PROPOSAL_VERSION)
+    NEW_IMAGE="${IMAGE_WITHOUT_VERSION}${PROPOSAL_VERSION}"
     echo "adding proposal version $PROPOSAL_VERSION: $NEW_IMAGE"
 
     # append the new version to the chain versions, to apply at current height

@@ -9,8 +9,7 @@ get_node_info_short
 echo "=> Pausing node global halt from a THORNode named $boldyellow$NAME$reset"
 confirm
 
-thornode_exec /kube-scripts/pause.sh
-sleep 5
-echo THORChain paused
+thornode_tx /kube-scripts/pause.sh
+echo "THORChain paused (confirmed on-chain)"
 
 display_status

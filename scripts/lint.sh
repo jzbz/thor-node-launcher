@@ -50,6 +50,27 @@ for CHART in cosmos-operator mirroring provider; do
 done
 yamllint -c .trunk/configs/.yamllint "$RENDER_DIR"
 
+# Shellcheck the scripts embedded in the thornode scripts configmap, which
+# trunk never sees (it skips templates). Default checks only: the repo's
+# .shellcheckrc enables every optional check, which the upstream scripts in
+# the configmap were never written against.
+command -v shellcheck &>/dev/null || {
+  echo "[ERR] shellcheck not found on PATH"
+  exit 1
+}
+CM_SCRIPTS="$RENDER_DIR/configmap-scripts"
+mkdir "$CM_SCRIPTS"
+helm template thornode ./thornode --show-only templates/thornode/configmap.yaml |
+  python3 -c '
+import os, sys, yaml
+for doc in yaml.safe_load_all(sys.stdin):
+    for name, body in ((doc or {}).get("data") or {}).items():
+        if name.endswith(".sh"):
+            with open(os.path.join(sys.argv[1], name), "w") as f:
+                f.write(body)
+' "$CM_SCRIPTS"
+shellcheck --norc "$CM_SCRIPTS"/*.sh
+
 # Lint the Helm charts.
 find . -type f -name 'Chart.yaml' -printf '%h\n' |
   while read -r CHART_DIR; do

@@ -34,7 +34,11 @@ die() {
 
 confirm() {
   if [ -z "${TC_NO_CONFIRM-}" ]; then
-    echo -n "$boldyellow:: Are you sure? Confirm [y/n]: $reset" && read -r ans && [ "${ans:-N}" != y ] && exit
+    echo -n "$boldyellow:: Are you sure? Confirm [y/n]: $reset"
+    read -r ans
+    if [ "${ans:-N}" != y ]; then
+      exit 1
+    fi
   fi
   echo
 }
@@ -388,6 +392,19 @@ display_password() {
 
 thornode_exec() {
   kubectl exec -it -n "$NAME" -c node thornode-0 -- "$@"
+}
+
+# Run an in-pod transaction script, which signs through broadcast.sh and exits
+# 0 only once the transaction is confirmed on-chain (2 = accepted but not yet
+# in a block). Pods whose scripts volume predates broadcast.sh still run the
+# old scripts, which exit 0 straight after broadcast, so refuse those rather
+# than report an unconfirmed transaction as confirmed. TC_CONFIRM_TIMEOUT
+# (seconds, default 90) bounds the wait for inclusion.
+thornode_tx() {
+  # trunk-ignore(shellcheck/SC2310)
+  thornode_exec test -x /kube-scripts/broadcast.sh ||
+    die "THORNode pod has no /kube-scripts/broadcast.sh (or the exec failed - see above), so its scripts are out of date: run 'make update', or wait a minute if you just did for the scripts volume to refresh"
+  thornode_exec env BROADCAST_CONFIRM_TIMEOUT="${TC_CONFIRM_TIMEOUT:-90}" "$@"
 }
 
 bifrost_exec() {

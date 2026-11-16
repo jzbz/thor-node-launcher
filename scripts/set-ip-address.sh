@@ -10,6 +10,9 @@ GATEWAY=$(kubectl -n "${NAME}" get configmap gateway-external-ip -o jsonpath="{.
 IP_ADDRESS="${IP_ADDRESS:-${GATEWAY}}"
 
 echo "=> Setting THORNode IP address"
-thornode_exec /kube-scripts/set-ip-address.sh "$IP_ADDRESS"
-sleep 5
-echo THORNode IP address updated to "${IP_ADDRESS}"
+# The in-pod script blocks until the transaction is confirmed in a block and
+# exits non-zero otherwise, which aborts here via set -e - so the success line
+# below is only printed for a confirmed on-chain update, and the fixed sleep
+# it replaced is unnecessary.
+thornode_tx /kube-scripts/set-ip-address.sh "$IP_ADDRESS"
+echo "THORNode IP address updated to ${IP_ADDRESS} (confirmed on-chain)"
