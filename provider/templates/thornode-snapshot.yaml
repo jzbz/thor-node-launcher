@@ -26,6 +26,16 @@ spec:
                 {{- end }}
                 - name: MINIO_IMAGE
                   value: {{ .Values.minio.image.name }}:{{ .Values.minio.image.tag }}@sha256:{{ .Values.minio.image.hash }}
+                # where the upload pod finds the store and its credentials;
+                # the same values minio.yaml and the blockstore job use
+                - name: MINIO_ENDPOINT
+                  value: http://minio-api:9000
+                - name: MINIO_SECRET_NAME
+                  value: {{ .Values.minio.auth.secretName | quote }}
+                - name: MINIO_SECRET_USER_KEY
+                  value: {{ .Values.minio.auth.userKey | quote }}
+                - name: MINIO_SECRET_PASSWORD_KEY
+                  value: {{ .Values.minio.auth.passwordKey | quote }}
                 {{- if .Values.mesh }}
                 {{- if .Values.mesh.readyEndpoint }}
                 - name: READY_ENDPOINT

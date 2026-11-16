@@ -29,10 +29,18 @@ spec:
             - server
             - /data
           env:
+            # Root credentials come from the Secret named in minio.auth; see
+            # values.yaml for the keys the provider operator has to create.
             - name: MINIO_ROOT_USER
-              value: minio
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.minio.auth.secretName }}
+                  key: {{ .Values.minio.auth.userKey }}
             - name: MINIO_ROOT_PASSWORD
-              value: minio123
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.minio.auth.secretName }}
+                  key: {{ .Values.minio.auth.passwordKey }}
           ports:
             - containerPort: 9000
           volumeMounts:
@@ -52,6 +60,7 @@ spec:
           requests:
             storage: {{ .Values.minio.pvc.size }}
 ---
+# Public, read-only path: nginx proxies GET /snapshots to the S3 API.
 apiVersion: v1
 kind: Service
 metadata:
@@ -62,8 +71,19 @@ spec:
   ports:
     - port: 80
       name: public
+---
+# The S3 API itself, for the jobs that write snapshots. Separate from the
+# public Service so nothing reaches it through the snapshot hostname.
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio-api
+spec:
+  selector:
+    app: minio
+  ports:
     - port: 9000
-      name: internal
+      name: api
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -88,4 +108,30 @@ data:
         }
       }
     }
+{{- if .Values.minio.networkPolicy.enabled }}
+---
+# Only pods labelled minio-client may reach the S3 API; the public port stays
+# open. Takes effect where the cluster's CNI enforces NetworkPolicy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: minio
+spec:
+  podSelector:
+    matchLabels:
+      app: minio
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - port: 80
+          protocol: TCP
+    - from:
+        - podSelector:
+            matchLabels:
+              minio-client: "true"
+      ports:
+        - port: 9000
+          protocol: TCP
+{{- end }}
 {{- end }}

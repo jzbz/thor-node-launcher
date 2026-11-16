@@ -42,6 +42,13 @@ type Config struct {
 
 	MinioImage string `mapstructure:"minio_image"`
 
+	// The S3 endpoint the upload pod writes to, and the Secret (in the job's
+	// namespace) holding the root credentials it authenticates with.
+	MinioEndpoint          string `mapstructure:"minio_endpoint"`
+	MinioSecretName        string `mapstructure:"minio_secret_name"`
+	MinioSecretUserKey     string `mapstructure:"minio_secret_user_key"`
+	MinioSecretPasswordKey string `mapstructure:"minio_secret_password_key"`
+
 	PVCSize              string `mapstructure:"pvc_size"`
 	StateSyncCPU         string `mapstructure:"state_sync_cpu"`
 	StateSyncMemory      string `mapstructure:"state_sync_memory"`
@@ -81,20 +88,28 @@ func (c Config) Validate() {
 	if c.MinioImage == "" {
 		log.Fatal().Msg("missing required MINIO_IMAGE")
 	}
+	// the upload pod splits the endpoint at "://" to build mc's alias URL
+	if !strings.HasPrefix(c.MinioEndpoint, "http://") && !strings.HasPrefix(c.MinioEndpoint, "https://") {
+		log.Fatal().Str("endpoint", c.MinioEndpoint).Msg("MINIO_ENDPOINT must start with http:// or https://")
+	}
 }
 
 var config Config
 
 func init() {
 	defaults := Config{
-		StateSyncPodName:     "thornode-statesync",
-		ExportGenesisPodName: "thornode-export-genesis",
-		CreateArchivePodName: "thornode-create-archive",
-		UploadPodName:        "thornode-upload",
-		PVCName:              "thornode-snapshot-pvc",
-		VolumeSnapshotName:   "thornode-latest-statesync",
-		ThornodeImage:        "registry.gitlab.com/thorchain/thornode:mainnet",
-		ThornodeChainID:      "thorchain-mainnet-v1",
+		StateSyncPodName:       "thornode-statesync",
+		ExportGenesisPodName:   "thornode-export-genesis",
+		CreateArchivePodName:   "thornode-create-archive",
+		UploadPodName:          "thornode-upload",
+		PVCName:                "thornode-snapshot-pvc",
+		VolumeSnapshotName:     "thornode-latest-statesync",
+		ThornodeImage:          "registry.gitlab.com/thorchain/thornode:mainnet",
+		ThornodeChainID:        "thorchain-mainnet-v1",
+		MinioEndpoint:          "http://minio-api:9000",
+		MinioSecretName:        "provider",
+		MinioSecretUserKey:     "minio-root-user",
+		MinioSecretPasswordKey: "minio-root-password",
 	}
 
 	// parse all fields and set defaults so they may be overridden by env vars
@@ -139,12 +154,14 @@ type RunPod struct {
 	Memory      string
 	ExtraEnv    []corev1.EnvVar
 	Tolerations string
+	Labels      map[string]string
 }
 
 func (r RunPod) Run(ctx context.Context, cs *kubernetes.Clientset) {
 	pod := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
-			Name: r.PodName,
+			Name:   r.PodName,
+			Labels: r.Labels,
 		},
 		Spec: corev1.PodSpec{
 			RestartPolicy: corev1.RestartPolicyNever,
@@ -483,21 +500,45 @@ func createArchive(ctx context.Context, cs *kubernetes.Clientset, height int64) 
 func upload(ctx context.Context, cs *kubernetes.Clientset, height int64) {
 	log.Info().Msg("uploading archive")
 
-	// create upload pod
+	// create upload pod; mc takes the alias from MC_HOST_<alias>, built in the
+	// pod from the endpoint and the credentials the kubelet injects from the
+	// Secret, so they never appear on a command line
+	secretEnv := func(name, key string) corev1.EnvVar {
+		return corev1.EnvVar{
+			Name: name,
+			ValueFrom: &corev1.EnvVarSource{
+				SecretKeyRef: &corev1.SecretKeySelector{
+					LocalObjectReference: corev1.LocalObjectReference{Name: config.MinioSecretName},
+					Key:                  key,
+				},
+			},
+		}
+	}
 	rp := &RunPod{
 		PodName: config.UploadPodName,
 		Image:   config.MinioImage,
+		Labels:  map[string]string{"minio-client": "true"},
 		Command: []string{
 			"sh",
 			"-c",
+			// mc parses the URL, so a credential holding ":", "@" or "/" would be
+			// read wrongly: refuse it instead.
 			fmt.Sprintf(`
-			mc config host add minio http://minio:9000 minio minio123;
+			case "${MINIO_ROOT_USER}${MINIO_ROOT_PASSWORD}" in
+				*[!A-Za-z0-9._-]*) echo "the MinIO credentials may hold letters, digits, '-', '_' and '.' only" >&2; exit 1;;
+			esac;
+			export MC_HOST_minio="${MINIO_ENDPOINT%%%%://*}://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@${MINIO_ENDPOINT#*://}";
 			mc mb minio/snapshots;
 			mc anonymous set download minio/snapshots;
 			mc cp /root/%d.tar.gz minio/snapshots/thornode/;
 			mc cp /root/genesis.json minio/snapshots/genesis/%d.json;
 			mc rm -r --force --older-than 60d minio/snapshots/thornode;
 			`+config.PodQuitCommand(), height, height),
+		},
+		ExtraEnv: []corev1.EnvVar{
+			{Name: "MINIO_ENDPOINT", Value: config.MinioEndpoint},
+			secretEnv("MINIO_ROOT_USER", config.MinioSecretUserKey),
+			secretEnv("MINIO_ROOT_PASSWORD", config.MinioSecretPasswordKey),
 		},
 		CPU:    "2",
 		Memory: "16Gi",

@@ -13,6 +13,22 @@ minio:
     tag: RELEASE.2023-10-25T06-33-25Z
     hash: 858ee1ca619396ea1b77cc12a36b857a6b57cb4f5d53128b1224365ee1da7305
 
+  # Root credentials, read from a Secret the provider operator creates before
+  # installing with two keys holding a strong random user name and password
+  # (make install-provider checks that both exist). The snapshot and
+  # blockstore jobs read the same keys and put the values in a URL, so use
+  # letters, digits, "-", "_" and "." only (openssl rand -hex 24 is fine).
+  auth:
+    secretName: provider
+    userKey: minio-root-user
+    # trunk-ignore(checkov/CKV_SECRET_6): the name of a Secret key, not a secret
+    passwordKey: minio-root-password
+
+  # Allow the S3 API (port 9000) only from pods labelled minio-client, which
+  # the snapshot and blockstore jobs carry. The public port 80 stays open.
+  networkPolicy:
+    enabled: true
+
   pvc:
     size: 2.5Ti
 

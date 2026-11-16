@@ -129,8 +129,16 @@ data:
     # remove dump magic files for next run
     rm -f /blockstore/dump-*
 
-    # upload to minio
-    mc config host add minio http://minio:9000 minio minio123
+    # upload to minio: mc reads the alias from MC_HOST_<alias>, and the
+    # credentials come from the Secret through the environment. mc parses the
+    # URL, so a credential holding ":", "@" or "/" would be read wrongly.
+    case "${MINIO_ROOT_USER}${MINIO_ROOT_PASSWORD}" in
+      *[!A-Za-z0-9._-]*)
+        echo "the MinIO credentials may hold letters, digits, '-', '_' and '.' only" >&2
+        exit 1
+        ;;
+    esac
+    export MC_HOST_minio="http://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@minio-api:9000"
     mc mb minio/snapshots || true
     mc anonymous set download minio/snapshots
     mc mirror --remove --overwrite --retry --limit-upload 100M /blockstore minio/snapshots/midgard-blockstore/
@@ -146,6 +154,9 @@ spec:
   jobTemplate:
     spec:
       template:
+        metadata:
+          labels:
+            minio-client: "true"
         spec:
           restartPolicy: Never
           activeDeadlineSeconds: 21600 # 6 hours
@@ -170,6 +181,17 @@ spec:
             - name: sync
               image: {{ .Values.minio.image.name }}:{{ .Values.minio.image.tag }}@sha256:{{ .Values.minio.image.hash }}
               imagePullPolicy: IfNotPresent
+              env:
+                - name: MINIO_ROOT_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ .Values.minio.auth.secretName }}
+                      key: {{ .Values.minio.auth.userKey }}
+                - name: MINIO_ROOT_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ .Values.minio.auth.secretName }}
+                      key: {{ .Values.minio.auth.passwordKey }}
               command:
                 - /config/sync.sh
               volumeMounts:
