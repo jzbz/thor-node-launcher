@@ -51,6 +51,10 @@ versions:
   # (same code rebuilt with Go 1.26.10, GO-2026-6809) for this upgrade.
   - height: 33618500
     image: registry.gitlab.com/thorchain/devops/node-launcher:gaia-daemon-29.0.1@sha256:ace536ad07b0c5e60441ae45a363c0562484342955df221112c788501748c41c
+  # Cosmos Hub proposal 1061: v29.1.0 upgrade height (state-breaking fix for legacy
+  # ParameterChangeProposal decoding; wasmd 0.60.10 / wasmvm 2.3.6).
+  - height: 33935300
+    image: registry.gitlab.com/thorchain/devops/node-launcher:gaia-daemon-29.1.0@sha256:e0f8d53f5046a00dfd54803dab00f92750de15dfc2ccb71e43e64663c8f8b78e
 
 replicaCount: 1
 
