@@ -11,6 +11,13 @@ spec:
   # is not yet supported for THORChain validators deployed with node-launcher.
   type: FullNode
   service:
+    # The operator's default of 1 makes it build thornode-p2p-0 as an "external"
+    # service: it takes type from p2pTemplate (ClusterIP) but defaults
+    # externalTrafficPolicy to Local, which the API server rejects on a ClusterIP
+    # service, so the create fails on every reconcile forever. p2p ingress is
+    # handled by the gateway service and EXTERNAL_IP, so no external p2p service
+    # is needed here.
+    maxP2PExternalAddresses: 0
     p2pTemplate:
       type: ClusterIP
   chain:
