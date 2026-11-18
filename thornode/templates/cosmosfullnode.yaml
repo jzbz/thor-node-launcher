@@ -1,3 +1,4 @@
+{{- include "bifrost.xmrSigner.validate" . }}
 apiVersion: cosmos.strange.love/v1
 kind: CosmosFullNode
 metadata:
@@ -361,6 +362,9 @@ spec:
           image: busybox:{{ .Values.global.images.busybox.tag }}@sha256:{{ .Values.global.images.busybox.hash }}
           imagePullPolicy: IfNotPresent
           command: ['sh', '-c', 'until nc -zv {{ .Values.bifrost.thorApi }}; do echo waiting for thornode; sleep 2; done']
+        {{- if .Values.bifrost.xmrSigner.enabled }}
+        {{- include "bifrost.xmrSigner.init" . | nindent 8 }}
+        {{- end }}
       containers:
         - name: bifrost
           securityContext:
@@ -424,6 +428,9 @@ spec:
             {{- end }}
             - name: CHAIN_ID
               value: {{ include "bifrost.chainID" . }}
+            {{- if .Values.bifrost.xmrSigner.enabled }}
+            {{- include "bifrost.xmrSigner.env" . | nindent 12 }}
+            {{- end }}
             {{- /* bifrost.erpc.enabled: BASE goes through the eRPC proxy and this override wins over env/secretEnv */}}
             {{- $baseViaErpc := .Values.bifrost.erpc.enabled }}
             {{- range $key, $value := .Values.bifrost.env }}
@@ -457,8 +464,14 @@ spec:
               protocol: TCP
           resources:
             {{- toYaml .Values.bifrost.resources | nindent 12 }}
+        {{- if .Values.bifrost.xmrSigner.enabled }}
+        {{- include "bifrost.xmrSigner.container" . | nindent 8 }}
+        {{- end }}
 
       volumes:
+        {{- if .Values.bifrost.xmrSigner.enabled }}
+        {{- include "bifrost.xmrSigner.volumes" . | nindent 8 }}
+        {{- end }}
         - name: data
       {{- if and .Values.bifrost.persistence.enabled (not .Values.bifrost.persistence.hostPath) }}
           persistentVolumeClaim:

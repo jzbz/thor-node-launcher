@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# yamllint's PyYAML dependency is also used by these rendered-chart checks.
+python3 scripts/test-xmr-signer.py
+
 get_image_versions() {
   local CONF="$1"
   local NET="$1"

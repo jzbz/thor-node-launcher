@@ -1,0 +1,18 @@
+{{- if and .Values.bifrost.xmrSigner.enabled (not .Values.bifrost.xmrSigner.persistence.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "bifrost.fullname" . }}-xmr-signer
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "bifrost.labels" . | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: {{ .Values.bifrost.xmrSigner.persistence.size | quote }}
+  {{- with default .Values.bifrost.persistence.storageClass .Values.bifrost.xmrSigner.persistence.storageClass }}
+  storageClassName: {{ if eq . "-" }}""{{ else }}{{ . | quote }}{{ end }}
+  {{- end }}
+{{- end }}

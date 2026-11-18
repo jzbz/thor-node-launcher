@@ -2,6 +2,8 @@
 
 The `make backup` and `make restore` commands are used to backup and restore to the same namespace. If intending to restore a backup into a new node namespace, the following steps should be followed to migrate secrets and ensure the new node keyring is consistent.
 
+**Nodes with the XMR signer enabled:** `make backup` and `make full-backup` do not include the signer's state volume (the `-xmr-signer` PVC, or the claim set in `bifrost.xmrSigner.persistence.existingClaim`), and `make destroy` deletes the namespace, which deletes that PVC regardless of its `helm.sh/resource-policy: keep` annotation. Do not follow this procedure on such a node until the signer state has a coordinated backup and a verified restore; see [State, backup, and recovery](xmr-signer-launch.md#state-backup-and-recovery).
+
 1. Create backups of the original node.
 
 ```bash

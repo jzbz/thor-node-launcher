@@ -13,6 +13,10 @@ metadata:
     service.beta.kubernetes.io/aws-load-balancer-type: "nlb"
 spec:
   type: {{ .Values.bifrost.service.type }}
+  {{- if .Values.bifrost.xmrSigner.enabled }}
+  # A signer restart must not withdraw Bifrost's P2P endpoint.
+  publishNotReadyAddresses: true
+  {{- end }}
   {{- if ne "ClusterIP" .Values.bifrost.service.type }}
   externalTrafficPolicy: Local
   {{- end }}

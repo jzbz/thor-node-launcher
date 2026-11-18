@@ -32,4 +32,7 @@ create_namespace
 if [ "$TYPE" != "daemons" ]; then
   create_password
   create_mnemonic
+  if [[ $TYPE != "fullnode" ]]; then
+    create_xmr_signer_auth
+  fi
 fi

@@ -322,7 +322,7 @@ get_thornode_image() {
   (
     set -eo pipefail
 
-    helm template ./thornode-stack $EXTRA_ARGS | yq -r 'select((.kind == "CosmosFullNode") and (.metadata.name == "thornode")).spec.chain.versions[0].image'
+    helm template ./thornode-stack $EXTRA_ARGS --set global.mnemonicSecret=thornode-mnemonic | yq -r 'select((.kind == "CosmosFullNode") and (.metadata.name == "thornode")).spec.chain.versions[0].image'
   )
 }
 
@@ -375,6 +375,15 @@ create_password() {
     kubectl -n "$NAME" create secret generic thornode-password --from-literal=password="$pwd"
     echo
   fi
+}
+
+create_xmr_signer_auth() {
+  # Bearer token shared by Bifrost and the XMR signer (bifrost.xmrSigner.authSecret).
+  # Created once with 32 random bytes; an existing Secret is never replaced.
+  kubectl -n "${NAME}" get secrets/xmr-signer-auth >/dev/null 2>&1 && return
+  echo "=> Creating XMR signer auth token"
+  od -An -N32 -tx1 /dev/urandom | tr -d ' \n' |
+    kubectl -n "${NAME}" create secret generic xmr-signer-auth --from-file=bearer=/dev/stdin
 }
 
 display_mnemonic() {

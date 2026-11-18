@@ -300,6 +300,28 @@ bifrost:
     enabled: false
     baseRpcHost: http://erpc:4000/main/evm/8453
 
+  # Provisioning the signer does NOT enable XMR in Bifrost or change any mimir.
+  xmrSigner:
+    enabled: false
+    image:
+      repository: registry.gitlab.com/thorchain/devops/serai/xmr-frost-signer
+      tag: "460abbd5"
+      digest: "sha256:def25815c343563ee3bd7daaa845b8498c5ac3f832ddcd60390115fd985095cf"
+      # Deployment metadata; Bifrost validates format, not revision equality.
+      revision: "460abbd552ef371487bbe4b4114715f15508534f"
+    # trunk-ignore(checkov/CKV_SECRET_6): the name of a Secret, not a secret
+    authSecret: "xmr-signer-auth" # Key `bearer`; make install/update create it if missing (scripts/pre-install.sh).
+    persistence:
+      existingClaim: ""
+      size: 20Gi
+      storageClass: "" # Empty inherits bifrost.persistence.storageClass, then the default.
+    resources:
+      requests:
+        cpu: "1"
+        memory: 1Gi
+      limits:
+        memory: 4Gi
+
   # secretEnv allows for setting sensitive custom environment variables in the Bifrost
   # container that are defined in a secret named "bifrost". At the time of writing, this
   # is primarily intended for client auth configuration for external chain RPC providers.
