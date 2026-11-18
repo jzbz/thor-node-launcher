@@ -47,8 +47,8 @@ replicaCount: 1
 
 image:
   name: nginx
-  tag: 1.30.6-alpine
-  hash: 0e52bd054126cdc040b1276c0af347aeb02a41b9cfe305d6094767ac30e97949
+  tag: 1.31.9-alpine
+  hash: 0713660ff64e819a478be0d69ae314e52d21623c93672edd9f381a6e66fd95ff
 
 imagePullSecrets: []
 nameOverride: ""
