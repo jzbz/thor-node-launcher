@@ -65,3 +65,16 @@ bloomCompactor:
   replicas: 0
 bloomGateway:
   replicas: 0
+
+# Disable the chart's memcached caches (`chunksCache` and `resultsCache`). Each
+# requests 1.2 x its `allocatedMemory`, about 11 GiB for the two with the
+# chart's defaults. A single-binary Loki holding one node's logs and queried now
+# and then from Grafana does not need them: without memcached, Loki falls back
+# to a small in-process chunk cache (`embedded_cache`, 100 MB) in front of
+# object storage (MinIO). On a validator host that memory is better left to
+# thornode. To bring a cache back, re-enable it, and set its `allocatedMemory`
+# if you don't need the full default.
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
