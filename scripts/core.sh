@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 
-source ./scripts/menu.sh
+# Once per shell: a script that sources core.sh again (scripts/set-version.sh after the deploy
+# of make update) would otherwise reset the EXIT trap to menu.sh's, and drop the cleanup set since.
+declare -F menu.cursor_on >/dev/null || source ./scripts/menu.sh
 
 # reset=$(tput sgr0)              # normal text
 reset=$'\e[0m'                  # (works better sometimes)
@@ -421,6 +423,7 @@ bifrost_exec() {
 }
 
 display_status() {
+  pull_private_refs_warning
   APP=thornode
   POD=thornode
   CONTAINER=node
@@ -463,9 +466,628 @@ display_status() {
   return
 }
 
+# Private image pull (docs/Private-Image-Pull.md). While a release is only in a private
+# registry, pull-tokens/<net>/<release>/ holds one registry token per node, each sealed to the
+# node's on-chain secp256k1 key. setup_pull_secret opens this node's token with its mnemonic in
+# a short-lived pod running the public pullkey image (pinned by digest, built from
+# ci/images/pullkey), applies it as the $PULL_SECRET Secret and points thornode and bifrost at
+# it. Without a token for this node, it only makes sure no private image is needed before the
+# release is public.
+PULLKEY_IMAGE="registry.gitlab.com/thorchain/devops/node-launcher:pullkey-1.0.0"
+PULL_SECRET=thornode-private-pull
+# Image repositories (prefixes) that need a pull token: one release-pull project per net.
+PRIVATE_IMAGE_REPOS="registry.gitlab.com/thorchain/thornode-release-pull registry.gitlab.com/thorchain/thornode-private"
+
+pullkey_pod_spec() {
+  jq -cn --arg pod "$1" --arg image "$PULLKEY_IMAGE" '{
+    apiVersion: "v1",
+    metadata: {labels: {"app.kubernetes.io/name": "pullkey"}},
+    spec: {
+      automountServiceAccountToken: false,
+      enableServiceLinks: false,
+      restartPolicy: "Never",
+      activeDeadlineSeconds: 300,
+      terminationGracePeriodSeconds: 1,
+      securityContext: {runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, seccompProfile: {type: "RuntimeDefault"}},
+      nodeSelector: {"kubernetes.io/arch": "amd64"},
+      containers: [{
+        name: $pod,
+        image: $image,
+        command: ["/pullkey"],
+        args: ["wait"],
+        securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}},
+        resources: {requests: {cpu: "10m", memory: "16Mi"}, limits: {memory: "64Mi"}}
+      }]
+    }
+  }'
+}
+
+# The pullkey pod needs no network at all (kubectl exec does not use the pod network). The
+# policy stays in the namespace for the next run: it is applied only when missing, replaced
+# whole when changed, and kubectl's error is shown when that fails.
+pullkey_network_policy() {
+  local spec='{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"pullkey"}},"policyTypes":["Ingress","Egress"]}'
+  local current err verb=apply
+  # Missing, it is read as empty; kubectl shows any other error, and the policy is left as it is.
+  current=$(kubectl -n "$NAME" get networkpolicy pullkey-deny-all -o json --ignore-not-found) || return 1
+  if [[ -n $current ]]; then
+    if jq -e --argjson want "$spec" '.spec | {podSelector, policyTypes} == $want and (.ingress // []) == [] and (.egress // []) == []' \
+      <<<"$current" >/dev/null 2>&1; then
+      return 0
+    fi
+    # kubectl apply keeps the fields it did not set itself: an allow rule added with kubectl edit
+    # would stay, and apply would say "unchanged".
+    verb=replace
+  fi
+  if err=$(jq -cn --argjson spec "$spec" '{apiVersion: "networking.k8s.io/v1", kind: "NetworkPolicy", metadata: {name: "pullkey-deny-all"}, spec: $spec}' |
+    kubectl -n "$NAME" "$verb" -f - 2>&1 >/dev/null); then
+    return 0
+  fi
+  printf '%s\n' "$err" >&2
+  return 1
+}
+
+pull_image_is_private() {
+  local repo
+  for repo in $PRIVATE_IMAGE_REPOS; do
+    [[ $1 == "$repo"[-:@]* ]] && return 0
+  done
+  return 1
+}
+
+# Reads the rendered version map: PULL_PRIVATE_HEIGHTS lists the heights of entries with a
+# private image ("-" for an entry without a height), PULL_ANY_PRIVATE is set when there is
+# one, PULL_LAST_PRIVATE when the newest entry is private, and PULL_PUBLIC_IMAGE is the newest
+# public image. Returns 1 when the map cannot be read.
+pull_version_map() {
+  local rendered height image ref refs private
+  PULL_LAST_PRIVATE='' PULL_ANY_PRIVATE='' PULL_PRIVATE_HEIGHTS='' PULL_PUBLIC_IMAGE='' PULL_ENTRIES='' PULL_MAP_OTHER_KEYS=''
+  # shellcheck disable=SC2310 # its failure is reported
+  if ! rendered=$(pull_render_map 2>/dev/null); then
+    # helm's error, not the warnings before it
+    warn "Could not render the version map: $(pull_render_map 2>&1 >/dev/null |
+      awk '/^Error:/ { e = $0 } NF { l = $0 } END { print (e != "" ? e : l) }' || true)"
+    return 1
+  fi
+  # One line per entry: "<height> <image> <container>=<image>..." ("-" for no height), and a
+  # line "other-keys" when an entry has keys besides these (helm and awk only: yq is not a
+  # requirement). An entry starts with "      - ", and its first key shares that line.
+  PULL_ENTRIES=$(printf '%s\n' "$rendered" | awk '
+    function flush() { if (img != "") print (h == "" ? "-" : h), img, refs; h = ""; img = ""; refs = "" }
+    /^    versions:$/ { v = 1; next }
+    v && !/^      / { flush(); v = 0 }
+    v && /^      - / { flush() }
+    v && /^      [ -] height: / { line = $0; sub(/^ *(- )?height: */, "", line); h = line; next }
+    v && /^      [ -] image: / { line = $0; sub(/^ *(- )?image: */, "", line); img = line; next }
+    v && /^      [ -] containers:$/ { next }
+    v && /^          [A-Za-z0-9_-]+: / { name = $1; sub(/:$/, "", name); refs = refs " " name "=" $2; next }
+    v && /^      [ -] [A-Za-z]/ { other = 1 }
+    END { if (v) flush(); if (other) print "other-keys" }')
+  if [[ $PULL_ENTRIES == *other-keys ]]; then
+    PULL_MAP_OTHER_KEYS=1
+    PULL_ENTRIES=${PULL_ENTRIES%other-keys}
+  fi
+  if [[ -z ${PULL_ENTRIES//[[:space:]]/} ]]; then
+    warn "Found no version map in the thornode chart"
+    return 1
+  fi
+  while read -r height image refs; do
+    [[ -n $height ]] || continue
+    private=''
+    for ref in $image $(pull_used_refs "$refs"); do
+      # shellcheck disable=SC2310 # a yes/no test
+      pull_image_is_private "${ref#*=}" && private=1
+    done
+    # shellcheck disable=SC2310 # a yes/no test
+    pull_image_is_private "$image" || PULL_PUBLIC_IMAGE=$image
+    PULL_LAST_PRIVATE=$private
+    if [[ -n $private ]]; then
+      PULL_ANY_PRIVATE=1
+      PULL_PRIVATE_HEIGHTS="$PULL_PRIVATE_HEIGHTS $height"
+    fi
+  done <<<"$PULL_ENTRIES"
+  return 0
+}
+
+# pull_render_map: the thornode CosmosFullNode, for its version map. The deploy also sets
+# global.mnemonicSecret, which the XMR signer's checks need (they run in this template): the
+# signer is off here, as it has no part in the version map.
+pull_render_map() {
+  # shellcheck disable=SC2086
+  helm template ./thornode-stack $EXTRA_ARGS --set thornode.bifrost.xmrSigner.enabled=false --set global.net="$NET" \
+    --show-only charts/thornode/templates/cosmosfullnode.yaml
+}
+
+# The container images of an entry this deployment runs: none for a fullnode (no bifrost).
+pull_used_refs() {
+  [[ $TYPE == fullnode ]] || printf '%s' "$1"
+}
+
+# Without a token, keyring-init must not use a private image either: it runs on every
+# (re)start, long before the upgrade height. Point it at the newest public image instead.
+pull_keyring_fallback() {
+  # shellcheck disable=SC2310 # an unreadable map is handled
+  pull_version_map || pull_unreadable_map
+  [[ -n $PULL_LAST_PRIVATE && -n $PULL_PUBLIC_IMAGE ]] || return 0
+  warn "keyring-init uses $PULL_PUBLIC_IMAGE until the private release is public"
+  EXTRA_ARGS="$EXTRA_ARGS --set thornode.signer.keyringInitImage=$PULL_PUBLIC_IMAGE"
+}
+
+# Without the rendered version map nothing can be checked: that is fine with no private release
+# in sight, and a stop while one is in flight (pull-tokens/, or a private image in the net's map).
+pull_unreadable_map() {
+  local repo
+  [[ ! -d pull-tokens/$NET ]] || die "Could not render the version map while a private release is in flight: fix the error above and run it again"
+  for repo in $PRIVATE_IMAGE_REPOS; do
+    if grep -qF -- "$repo" "thornode-stack/$NET.yaml" 2>/dev/null; then
+      die "Could not render the version map while a private release is in flight: fix the error above and run it again"
+    fi
+  done
+  warn "If the newest version map image is private, set thornode.signer.keyringInitImage to a public one"
+}
+# A private patch release replaces an image the node runs (or ran) at a height the chain has
+# reached, so a node without a token would lose it on the next restart. pull_patch_guard
+# compares every private entry at a reached height with the deployed one: a private image that
+# replaces a different deployed one is a patch. Entries at heights still ahead (an upgrade) and
+# entries deployed unchanged are fine. ALLOW_PATCH_GUARD_BYPASS=1 lets an unrelated update
+# through by keeping the deployed entries (and leaving out new ones at reached heights).
+pull_patch_guard() {
+  local cfn deployed current height image refs ref dep dep_image dep_refs changed restore='' patched='' added=''
+  local bypass="ALLOW_PATCH_GUARD_BYPASS=1 updates while keeping the images this node runs"
+  [[ -n $PULL_ANY_PRIVATE ]] || return 0
+  # Without a height, a patch cannot be told from an upgrade: refuse rather than guess.
+  [[ " $PULL_PRIVATE_HEIGHTS " != *" - "* ]] ||
+    die "A private version map entry has no height: cannot tell a private patch from an upgrade, so this node without a pull token does not update now"
+  # Its stderr stays apart: kubectl can warn there and still succeed.
+  cfn=$(kubectl -n "$NAME" get cosmosfullnode thornode -o json --ignore-not-found) ||
+    die "Could not read the deployed version map, needed to tell a private patch from an upgrade: try again"
+  [[ -n $cfn ]] || return 0 # a new install
+  deployed=$(printf '%s\n' "$cfn" | jq -r '.spec.chain.versions[]? |
+    "\(.height) \(.image) \((.containers // {}) | to_entries | map("\(.key)=\(.value)") | join(" "))"') ||
+    die "Could not read the deployed version map, needed to tell a private patch from an upgrade: try again"
+  # The height the node has reached (empty when the operator has not reported one yet).
+  current=$(printf '%s\n' "$cfn" | jq -r '[.status.height // {} | .[]] | max // empty' 2>/dev/null || true)
+  [[ $current =~ ^[0-9]+$ ]] || current=''
+  while read -r height image refs; do
+    [[ $height =~ ^[0-9]+$ && " $PULL_PRIVATE_HEIGHTS " == *" $height "* ]] || continue
+    dep=$(printf '%s\n' "$deployed" | awk -v h="$height" '$1 == h { print; exit }')
+    if [[ -n $current && $height -gt $current ]]; then
+      continue # an upgrade still ahead
+    fi
+    if [[ -z $dep ]]; then
+      # A new entry at a height the chain has reached takes over at once. Without a reported
+      # height, it cannot be told from an upgrade still ahead: treat it like a reached one.
+      restore="$restore$height DROP"$'\n'
+      added="$added${added:+, }$height"
+      continue
+    fi
+    read -r _ dep_image dep_refs <<<"$dep"
+    changed=''
+    # shellcheck disable=SC2310 # a yes/no test
+    if pull_image_is_private "$image" && [[ $image != "$dep_image" ]]; then changed=1; fi
+    for ref in $(pull_used_refs "$refs"); do
+      # shellcheck disable=SC2310 # a yes/no test
+      if pull_image_is_private "${ref#*=}" && [[ " $dep_refs " != *" $ref "* ]]; then changed=1; fi
+    done
+    if [[ -n $changed ]]; then
+      restore="$restore$dep"$'\n'
+      patched="$patched${patched:+, }$height"
+    fi
+  done <<<"$PULL_ENTRIES"
+  [[ -n $restore ]] || return 0
+  if [[ ${ALLOW_PATCH_GUARD_BYPASS-} != 1 ]]; then
+    [[ -z $patched ]] ||
+      die "The private release replaces the image this node runs at height $patched, and this node has no pull token: do not update now, run make update after the release is public ($bypass)"
+    [[ -n $current ]] ||
+      die "The private release adds an entry at height $added, and this node has not reported the height it has reached, so that entry cannot be told from an upgrade still ahead: try again once it reports one, or after the release is public (ALLOW_PATCH_GUARD_BYPASS=1 updates without that entry)"
+    die "The private release adds an entry at height $added, which this node has already reached, and this node has no pull token: do not update now, run make update after the release is public (ALLOW_PATCH_GUARD_BYPASS=1 updates without that entry)"
+  fi
+  [[ -z $PULL_MAP_OTHER_KEYS ]] ||
+    die "ALLOW_PATCH_GUARD_BYPASS=1 cannot keep the running images: the version map has keys this check does not know"
+  pull_keep_deployed_entries "$restore" "$patched" "$added"
+}
+
+# pull_keep_deployed_entries <entries> <patched heights> <new heights>: rewrites the version map
+# with the deployed entries at the patched heights and without the new ones, as a values file
+# added to EXTRA_ARGS, then checks that the render is exactly that: a --set in EXTRA_ARGS would
+# win over the file.
+# pull_trap_command <trap -p output>: the command of that trap, or nothing.
+pull_trap_command() {
+  [[ -n $1 ]] || return 0
+  eval "set -- $1" # trap -- '<command>' EXIT
+  printf '%s' "$3"
+}
+
+pull_keep_deployed_entries() {
+  local restore=$1 patched=$2 added=$3 file height image refs ref entry wanted rendered
+  file=$(mktemp "${TMPDIR:-/tmp}/node-launcher-versions.XXXXXX")
+  # helm reads it in this run's deploy: nothing needs it after the run. An EXIT trap already
+  # set (menu.sh restores the cursor in one) still runs first.
+  PULL_VERSIONS_FILE=$file
+  local exit_trap
+  exit_trap=$(trap -p EXIT)
+  exit_trap=$(pull_trap_command "$exit_trap")
+  # shellcheck disable=SC2064 # the earlier trap's command, expanded now
+  trap "${exit_trap:+$exit_trap; }rm -f -- \"\$PULL_VERSIONS_FILE\"" EXIT
+  wanted=''
+  {
+    echo "thornode:"
+    echo "  versions:"
+    while read -r height image refs; do
+      [[ -n $height ]] || continue
+      entry=$(printf '%s' "$restore" | awk -v h="$height" '$1 == h { print; exit }')
+      [[ $entry != *" DROP" ]] || continue
+      [[ -z $entry ]] || read -r height image refs <<<"$entry"
+      wanted="$wanted$height $image $refs"$'\n'
+      if [[ $height == - ]]; then
+        echo "    - image: $image"
+      else
+        echo "    - height: $height"
+        echo "      image: $image"
+      fi
+      if [[ -n $refs ]]; then
+        echo "      containers:"
+        for ref in $refs; do
+          echo "        ${ref%%=*}: ${ref#*=}"
+        done
+      fi
+    done <<<"$PULL_ENTRIES"
+  } >"$file"
+  EXTRA_ARGS="$EXTRA_ARGS -f $file"
+  # shellcheck disable=SC2310 # an unreadable map is handled
+  pull_version_map || die "ALLOW_PATCH_GUARD_BYPASS=1: could not render the kept version map"
+  rendered=$(printf '%s' "$PULL_ENTRIES" | awk 'NF { $1 = $1; print }')
+  wanted=$(printf '%s' "$wanted" | awk 'NF { $1 = $1; print }')
+  [[ $rendered == "$wanted" ]] ||
+    die "ALLOW_PATCH_GUARD_BYPASS=1 cannot keep the running images: a --set in EXTRA_ARGS overrides the version map"
+  echo >&2
+  [[ -z $patched ]] ||
+    echo >&2 "$red:: ALLOW_PATCH_GUARD_BYPASS=1: this node keeps the images it runs at height $patched instead of the private patch.$reset"
+  [[ -z $added ]] ||
+    echo >&2 "$red:: ALLOW_PATCH_GUARD_BYPASS=1: the new private entry at height $added is left out.$reset"
+  echo >&2 "$red:: Run make update again once the release is public.$reset"
+  echo >&2
+}
+
+# Fullnodes never get a token: they wait for the public image.
+pull_fullnode_guard() {
+  # shellcheck disable=SC2310 # an unreadable map is handled
+  if ! pull_version_map; then
+    pull_unreadable_map
+    return 0
+  fi
+  [[ -n $PULL_ANY_PRIVATE ]] || return 0
+  pull_patch_guard
+  pull_no_token_banner ""
+}
+pull_no_token_banner() {
+  echo >&2
+  echo >&2 "$red:: This node deploys without a pull token for the private ${1:+$1 }image.$reset"
+  echo >&2 "$red:: It will NOT run ${1:-it} at its upgrade height until the image is public and you$reset"
+  echo >&2 "$red:: run make update again after that announcement.$reset"
+  echo >&2
+}
+
+# pull_project: the release-pull project of this node's net, the one scripts/pull-tokens.sh
+# issues its tokens for.
+pull_project() {
+  case $NET in
+    stagenet) echo thorchain/thornode-release-pull-stagenet ;;
+    chainnet) echo thorchain/thornode-release-pull-chainnet ;;
+    *) echo thorchain/thornode-release-pull ;;
+  esac
+}
+
+# pull_token_live <Secret JSON>: 0 when GitLab grants its token pull access to this net's
+# release-pull project, 1 when it is malformed or GitLab refuses it (401: revoked, expired; or no
+# pull access), 2 when that cannot be told (no network, a 5xx, a 403 that is not GitLab's own),
+# 3, without asking GitLab, when it is for another project (another net's), and 4 when GitLab
+# denies it (a 403 DENIED: a token without registry access, or the project shuts this node out). The token goes from jq to curl's config on
+# stdin: never an argument, a variable or a file.
+pull_token_live() {
+  local repo key response status access denied
+  repo=$(pull_project)
+  # The fields go into curl's config: check them here too, not only in pullkey.
+  key=$(printf '%s\n' "$1" | jq -r '.data[".dockerconfigjson"]' | base64 --decode 2>/dev/null |
+    jq -r '.auths | to_entries | select(length == 1) | .[0] |
+      select((.key | test("^registry\\.gitlab\\.com/thorchain/thornode-release-pull(-[a-z]+)?$")) and
+        (.value.username | test("^[A-Za-z0-9+._-]{1,255}$")) and (.value.password | test("^[A-Za-z0-9_.-]{8,255}$"))) |
+      .key' 2>/dev/null) || key=''
+  [[ -n $key ]] || return 1
+  # pullkey accepts any release-pull project: a token of another net's would pass GitLab's check
+  # for its own project, but could not pull this net's image.
+  [[ $key == "registry.gitlab.com/$repo" ]] || return 3
+  response=$(printf '%s\n' "$1" | jq -r '.data[".dockerconfigjson"]' | base64 --decode |
+    jq -r --arg repo "$repo" '.auths | to_entries[0] |
+      "user = \"\(.value.username):\(.value.password)\"",
+      "url = \"https://gitlab.com/jwt/auth?service=container_registry&scope=repository:\($repo):pull\""' |
+    curl -s -w '\n%{http_code}' --max-time 10 -K - 2>/dev/null) || response=$'\n000'
+  status=${response##*$'\n'}
+  response=${response%$'\n'*}
+  # Bad credentials are a 401. GitLab answers a 403 DENIED to credentials without registry access
+  # (a deploy token without read_registry), and to valid ones the project shuts out (an IP
+  # allowlist): such a token is not usable now, but may not be dead either. Any other 403 can
+  # come from an IP block or a proxy in the way, so it says nothing about the token.
+  case $status in
+    200) ;;
+    401)
+      response=
+      return 1
+      ;;
+    403)
+      denied=$(printf '%s' "$response" | jq -r 'any(.errors[]?; .code == "DENIED")' 2>/dev/null) || denied=''
+      response=
+      [[ $denied != true ]] || return 4
+      return 2
+      ;;
+    *)
+      response=
+      return 2
+      ;;
+  esac
+  # GitLab answers valid credentials with a registry token that lists what they may do: a token
+  # of another project (or one without read_registry) gets no pull access to this one.
+  access=$(printf '%s' "$response" | jq -r --arg repo "$repo" '(.token // .access_token) | split(".")[1] |
+    gsub("-"; "+") | gsub("_"; "/") | . + ("=" * ((4 - length % 4) % 4)) | @base64d | fromjson |
+    if any(.access[]?; .type == "repository" and .name == $repo and ((.actions // []) | index("pull")) != null)
+    then "pull" else "none" end' 2>/dev/null) || access=''
+  response=
+  case $access in
+    pull) return 0 ;;
+    none) return 1 ;;
+    *) return 2 ;;
+  esac
+}
+
+# The chart adds the release's pull Secret to both pods' imagePullSecrets, after the ones the
+# values already list (an index here would replace those).
+pull_secret_args() {
+  EXTRA_ARGS="$EXTRA_ARGS --set-string thornode.releasePullSecret=$PULL_SECRET"
+}
+
+# A pod that a maintenance command (make debug, export-state, hard-reset-thornode) starts with a
+# node's image needs the pull Secrets of the pod it stands in for: during a private release, a
+# worker that has not cached the image must pull it with the release's pull Secret.
+# with_pull_secrets <pod overrides JSON> <spec of the pod it stands in for>
+with_pull_secrets() {
+  jq -c --argjson src "${2:-null}" '.spec.imagePullSecrets = ($src.imagePullSecrets // [])' <<<"$1"
+}
+
+# Opens this node's token and applies the Secret. Returns 1 when this node has no usable
+# token, 2 when the token could not be opened (the pod, kubectl exec or the apply failed), and 3
+# when the operator declined to open it. On 2 and 3, a Secret this release already has is kept.
+pull_secret_apply() {
+  local dir=$1 release=${1##*/} hrp=thorpub files pod spec out secret answer rc=0
+  case $NET in
+    stagenet) hrp=sthorpub ;;
+    chainnet) hrp=cthorpub ;;
+    *) hrp=thorpub ;;
+  esac
+  # Regular files only: a symlink could point anywhere on this machine.
+  local file
+  files=()
+  shopt -s nullglob
+  for file in "$dir"/*.enc; do
+    if [[ -f $file && ! -L $file ]]; then
+      files+=("$file")
+    else
+      warn "Ignoring $file: not a regular file"
+    fi
+  done
+  shopt -u nullglob
+  [[ ${#files[@]} -gt 0 ]] || return 1
+  if [[ $PULLKEY_IMAGE != *@sha256:* ]]; then
+    warn "pull-tokens/$NET/$release exists but this node-launcher has no pinned pullkey image: update node-launcher"
+    return 1
+  fi
+  # Opening reads the mnemonic: ask first, before the deploy's own diff and confirmation,
+  # and before anything gets the thornode-mnemonic Secret (even a lookup fetches its data).
+  if [[ -z ${TC_NO_CONFIRM-} ]]; then
+    read -r -p "=> Open this node's pull token for the private $release image (reads the mnemonic in a short-lived pod)? [y/n]: " answer
+    [[ $answer == y ]] || return 3
+  fi
+  local lookup
+  if ! lookup=$(kubectl -n "$NAME" get secret thornode-mnemonic -o name 2>&1); then
+    if [[ $lookup == *NotFound* ]]; then
+      warn "No thornode-mnemonic secret: cannot open a $release pull token"
+      return 1
+    fi
+    warn "Could not read the thornode-mnemonic secret"
+    return 2
+  fi
+
+  echo "=> Looking for this node's pull token for the private $release image"
+  # The pullkey image is linux/amd64: say so plainly on a cluster without such a node.
+  local amd64
+  if amd64=$(kubectl get nodes -l kubernetes.io/arch=amd64 -o name 2>/dev/null) && [[ -z $amd64 ]]; then
+    warn "This cluster has no amd64 node, and the pullkey image (linux/amd64) cannot run on others"
+    return 2
+  fi
+  # A pod left by an interrupted run, then this run's pod, which only waits: pullkey open runs
+  # through kubectl exec, whose output (the token) is not written to the container log.
+  kubectl -n "$NAME" delete pod -l app.kubernetes.io/name=pullkey --ignore-not-found --wait=false >/dev/null 2>&1 || true
+  pod="pullkey-$(date +%s)-$RANDOM"
+  # shellcheck disable=SC2310 # an empty spec is refused below
+  spec=$(pullkey_pod_spec "$pod") || spec=
+  # shellcheck disable=SC2310 # failing to restrict it is reported, not fatal
+  pullkey_network_policy || warn "Could not apply the pullkey-deny-all NetworkPolicy: the pullkey pod may have network access"
+  trap 'kubectl -n "$NAME" delete pod "$pod" --ignore-not-found --wait=false >/dev/null 2>&1; exit 130' INT TERM
+  if [[ -z $spec ]] ||
+    ! kubectl -n "$NAME" run "$pod" --restart=Never --image="$PULLKEY_IMAGE" --overrides="$spec" >/dev/null ||
+    ! kubectl -n "$NAME" wait --for=condition=Ready "pod/$pod" --timeout=2m >/dev/null; then
+    kubectl -n "$NAME" delete pod "$pod" --ignore-not-found --wait=false >/dev/null 2>&1 || true
+    trap - INT TERM
+    warn "Could not start the pullkey pod"
+    return 2
+  fi
+  # The mnemonic goes from the Secret to pullkey's stdin through pipes only: never an
+  # argument, a file or a log line. It goes on one line, since pullkey reads it up to the first
+  # newline and the chart accepts one stored over several. pullkey prints a pull Secret, one JSON
+  # line, for every usable token sealed to this node.
+  if out=$(
+    {
+      kubectl -n "$NAME" get secret thornode-mnemonic -o jsonpath='{.data.mnemonic}' | base64 --decode | tr '\n' ' '
+      echo
+      cat "${files[@]}"
+    } | kubectl -n "$NAME" exec -i "$pod" -- /pullkey open --all --name "$PULL_SECRET" --release "$release" --hrp "$hrp"
+  ); then
+    rc=0
+  else
+    rc=$?
+  fi
+  kubectl -n "$NAME" delete pod "$pod" --ignore-not-found --wait=false >/dev/null 2>&1 || true
+  trap - INT TERM
+  # Anyone can seal to a node's key, so a token is only used once GitLab accepts it: the first
+  # live one wins, and an unchecked one only when GitLab could check none of them (no network, a
+  # 5xx, a 403 that is not GitLab's own). A token GitLab denies is never used.
+  # printf and pipes, never a here-string: bash < 5.1 (macOS bash 3.2) writes those to a file.
+  local candidate unchecked='' dead=0 denied=0 skipped=0 live
+  secret=''
+  while IFS= read -r candidate; do
+    [[ $candidate == '{"apiVersion":"v1"'* ]] || continue
+    live=0
+    # shellcheck disable=SC2310 # its status is the answer
+    pull_token_live "$candidate" || live=$?
+    case $live in
+      0)
+        secret=$candidate
+        break
+        ;;
+      1) dead=$((dead + 1)) ;;
+      3) skipped=$((skipped + 1)) ;;
+      4) denied=$((denied + 1)) ;;
+      *) [[ -n $unchecked ]] || unchecked=$candidate ;;
+    esac
+  done < <(printf '%s\n' "$out")
+  out=
+  candidate=
+  if [[ -z $secret && -n $unchecked ]]; then
+    if [[ $dead -gt 0 || $denied -gt 0 ]]; then
+      unchecked=
+      warn "GitLab refused a pull token sealed to this node and could not check another: try again"
+      return 2
+    fi
+    warn "Could not check this node's pull token with GitLab: using it unchecked"
+    secret=$unchecked
+  fi
+  unchecked=
+  # Denied (not dead): a Secret this release already has is kept, as when opening fails.
+  if [[ $rc -eq 0 && -z $secret && $denied -gt 0 ]]; then
+    warn "GitLab denied the pull token sealed to this node (403 DENIED: no registry access, or the project shuts this node out)"
+    return 2
+  fi
+  if [[ $rc -eq 0 && -z $secret && $dead -gt 0 ]]; then
+    echo "=> GitLab refused the pull token sealed to this node (revoked, expired or without pull access): the public image path applies"
+    return 1
+  fi
+  if [[ $rc -eq 0 && -z $secret && $skipped -gt 0 ]]; then
+    local project
+    project=$(pull_project)
+    echo "=> No pull token sealed to this node is for $project: the public image path applies"
+    return 1
+  fi
+  # Server-side apply: a client-side apply would copy the token into the
+  # last-applied-configuration annotation, which kubectl describe prints.
+  if [[ $rc -eq 0 && -n $secret ]]; then
+    if printf '%s\n' "$secret" | kubectl -n "$NAME" apply --server-side --force-conflicts --field-manager=node-launcher -f - >/dev/null; then
+      secret=
+      echo "=> Applied the $PULL_SECRET Secret for the private $release image"
+      pull_secret_args
+      return 0
+    fi
+    secret=
+    warn "Could not apply the $PULL_SECRET Secret for the private $release image"
+    return 2
+  fi
+  secret=
+  if [[ $rc -eq 3 ]]; then
+    echo "=> No live pull token for this node in pull-tokens/$NET/$release: the public image path applies"
+    return 1
+  fi
+  warn "Could not open this node's $release pull token (exit $rc)"
+  return 2
+}
+
+setup_pull_secret() {
+  [[ $TYPE == validator || $TYPE == genesis ]] || return 0
+  # Shell tracing (bash -x) would print the token: keep it off in here.
+  local xtrace='' dir dirs=() release='' rc=0
+  [[ $- == *x* ]] && xtrace=1 && set +x
+  PULL_SECRET_DROP=
+  if [[ -L pull-tokens || -L pull-tokens/$NET ]]; then
+    warn "pull-tokens/$NET is a symlink: not using a pull token"
+  elif [[ -d pull-tokens/$NET ]]; then
+    while IFS= read -r dir; do
+      dirs+=("$dir")
+    done < <(find "pull-tokens/$NET" -mindepth 1 -maxdepth 1 -type d || true)
+  fi
+  if [[ ${#dirs[@]} -eq 0 ]]; then
+    # No private release in flight: a pull Secret left from the last one goes after the upgrade.
+    PULL_SECRET_DROP=1
+    rc=1
+  elif [[ ${#dirs[@]} -gt 1 ]]; then
+    warn "More than one release in pull-tokens/$NET: not using a pull token"
+    rc=1
+  else
+    release=${dirs[0]##*/}
+    # shellcheck disable=SC2310 # its status says which path applies
+    pull_secret_apply "${dirs[0]}" || rc=$?
+    if [[ $rc -eq 2 || $rc -eq 3 ]] && [[ $(kubectl -n "$NAME" get secret "$PULL_SECRET" \
+      -o jsonpath='{.metadata.annotations.node-launcher\.thorchain\.org/pull-token-release}' 2>/dev/null || true) == "$release" ]]; then
+      # A hiccup must not take a working pull secret away from the pods.
+      warn "Keeping the $PULL_SECRET Secret from the last update for the private $release image"
+      pull_secret_args
+      rc=0
+    fi
+  fi
+  if [[ $rc -ne 0 ]]; then
+    pull_keyring_fallback
+    pull_patch_guard
+    if [[ -n $PULL_ANY_PRIVATE ]]; then
+      pull_no_token_banner "$release"
+      # A failure (not "no token") must not pass unnoticed: this node expected the release.
+      if [[ $rc -eq 2 ]]; then
+        if [[ -n ${TC_NO_CONFIRM-} && ${PULL_TOKEN_OPTIONAL-} != 1 ]]; then
+          die "Could not use this node's pull token: fix the cause above and run make update again (PULL_TOKEN_OPTIONAL=1 deploys without it)"
+        fi
+        confirm
+      fi
+    fi
+  fi
+  [[ -n $xtrace ]] && set -x
+  return 0
+}
+
+# After a successful upgrade without a private release, drop the pull Secret of the last one.
+pull_secret_drop() {
+  [[ -n ${PULL_SECRET_DROP-} ]] || return 0
+  kubectl -n "$NAME" delete secret "$PULL_SECRET" --ignore-not-found >/dev/null 2>&1 || true
+}
+
+# For make status: a node that has not updated since the public flip still references the
+# private release image, which stops pulling once the release's tokens are revoked. Warn while
+# the live deployment references a private image the version map no longer uses.
+pull_private_refs_warning() {
+  local map=thornode-stack/$NET.yaml images image
+  [[ -f $map ]] || return 0
+  # Every image it names: the image fields, and the version map's per-container (bifrost) ones.
+  images=$(kubectl -n "$NAME" get cosmosfullnode thornode -o json 2>/dev/null |
+    jq -r '[.. | objects | .image? | strings] + [.spec.chain.versions[]? | (.containers // {}) | .[] | strings] |
+      unique | .[]' 2>/dev/null || true)
+  for image in $images; do
+    # shellcheck disable=SC2310 # a yes/no test
+    if pull_image_is_private "$image" && ! grep -qF -- "$image" "$map"; then
+      warn "This node still runs the private release image ($image) that the version map no longer uses: run make update"
+      return 0
+    fi
+  done
+  return 0
+}
+
 deploy_genesis() {
   local args
   [[ $NET =~ ^(mainnet|stagenet|chainnet)$ ]] && args="--set global.passwordSecret=thornode-password"
+  setup_pull_secret
   helm diff upgrade -C 3 --install "$NAME" ./thornode-stack -n "$NAME" \
     $args $EXTRA_ARGS \
     --set global.mnemonicSecret=thornode-mnemonic \
@@ -477,12 +1099,14 @@ deploy_genesis() {
     --create-namespace $args $EXTRA_ARGS \
     --set global.mnemonicSecret=thornode-mnemonic \
     --set global.net="$NET" \
-    --set thornode.type="genesis"
+    --set thornode.type="genesis" || return
+  pull_secret_drop
 }
 
 deploy_validator() {
   local args
   [[ $NET =~ ^(mainnet|stagenet|chainnet)$ ]] && args="--set global.passwordSecret=thornode-password"
+  setup_pull_secret
   helm diff upgrade -C 3 --install "$NAME" ./thornode-stack -n "$NAME" \
     $args $EXTRA_ARGS \
     --set global.mnemonicSecret=thornode-mnemonic \
@@ -494,10 +1118,12 @@ deploy_validator() {
     --create-namespace $args $EXTRA_ARGS \
     --set global.mnemonicSecret=thornode-mnemonic \
     --set global.net="$NET" \
-    --set thornode.type="validator"
+    --set thornode.type="validator" || return
+  pull_secret_drop
 }
 
 deploy_fullnode() {
+  pull_fullnode_guard
   helm diff upgrade -C 3 --install "$NAME" ./thornode-stack -n "$NAME" \
     $args $EXTRA_ARGS \
     --set global.mnemonicSecret=thornode-mnemonic \

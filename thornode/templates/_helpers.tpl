@@ -117,6 +117,27 @@ one the node will eventually run on, so the keyring is written in its format.
 {{- end -}}
 
 {{/*
+A pod's imagePullSecrets: the list from the values, then releasePullSecret (the
+pull Secret of a private release, set by node-launcher) unless already listed.
+Call with (dict "secrets" <list> "release" .Values.releasePullSecret).
+*/}}
+{{- define "thornode.imagePullSecrets" -}}
+{{- $secrets := .secrets | default list -}}
+{{- with .release -}}
+{{- $names := list -}}
+{{- range $secrets -}}
+{{- $names = append $names .name -}}
+{{- end -}}
+{{- if not (has . $names) -}}
+{{- $secrets = append $secrets (dict "name" .) -}}
+{{- end -}}
+{{- end -}}
+{{- with $secrets -}}
+{{ toYaml . }}
+{{- end -}}
+{{- end -}}
+
+{{/*
 Script that creates the signer keyring from the mounted seed phrase before the
 thornode/bifrost container starts. Shared by both scripts ConfigMaps.
 

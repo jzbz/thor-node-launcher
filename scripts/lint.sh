@@ -4,6 +4,18 @@ set -euo pipefail
 # yamllint's PyYAML dependency is also used by these rendered-chart checks.
 python3 scripts/test-xmr-signer.py
 
+# Private image pull: pullkey unit tests, then pull-tokens.sh and the core.sh hook on mocks.
+# pullkey needs Go 1.27 (go.mod); let an older go fetch that toolchain (golang images pin
+# GOTOOLCHAIN=local).
+(
+  export GOTOOLCHAIN=auto
+  cd ci/images/pullkey
+  go vet ./...
+  go test -count=1 ./...
+)
+./ci/tests/pull-tokens.sh
+./scripts/check-pullkey-image.sh
+
 get_image_versions() {
   local CONF="$1"
   local NET="$1"
@@ -12,17 +24,20 @@ get_image_versions() {
     helm dependency build --skip-refresh
     popd
   ) &>/dev/null
+  # image: lines, and image references under other keys (a thornode version's bifrost
+  # container, in thornode.versions[].containers).
   helm template --values thornode-stack/"$CONF".yaml \
     --set "global.net=$NET" \
     --set "midgard.enabled=true" thornode-stack/ |
-    grep -E '^\s*image:\s*[^\s]+'
+    grep -E -e '^\s*image:\s*[^\s]+' \
+      -e '^\s*[A-Za-z0-9_-]+:\s*"?[a-z0-9.-]+(:[0-9]+)?/[^ ]+[:@]'
 }
 
 check_charts() {
   local NET="$1"
 
   # Check for k8s definitions that aren't using explicit hashes.
-  UNCHAINED=$(get_image_versions "$NET" | grep -v sha256 || true)
+  UNCHAINED=$(get_image_versions "$NET" | grep -vE '@sha256:[0-9a-f]{64}' || true)
 
   if [ -n "$UNCHAINED" ]; then
     cat <<EOF

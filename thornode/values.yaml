@@ -53,6 +53,9 @@ versions:
     image: registry.gitlab.com/thorchain/thornode:mainnet-upgrade-mock
 
 imagePullSecrets: []
+# Pull Secret of a private release, set by node-launcher while one is in flight: added to the
+# THORNode and bifrost pods' imagePullSecrets, after the ones listed there.
+releasePullSecret: ""
 nameOverride: ""
 fullnameOverride: ""
 

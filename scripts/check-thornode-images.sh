@@ -10,18 +10,81 @@ HAS_WARNINGS=0
 REGISTRY=thorchain/thornode
 TOKEN=$(gitlab_registry_token $REGISTRY)
 
+# A registry token for a private release-pull project (docs/Private-Image-Pull.md) from this
+# job's token, or nothing. It can read the project only once node-launcher is on that
+# project's CI/CD job token allowlist.
+private_registry_token() {
+  [ -n "${CI_JOB_TOKEN-}" ] || return 0
+  curl -s -u "gitlab-ci-token:$CI_JOB_TOKEN" \
+    "https://gitlab.com/jwt/auth?service=container_registry&scope=repository:$1:pull" | jq -r '.token // empty'
+}
+
+# manifest_status <repository> <tag> <token>: 200 readable, 401/403 no access, 404 no such tag.
+manifest_status() {
+  curl -s -o /dev/null -w '%{http_code}' -I -H "Authorization: Bearer $3" \
+    -H "Accept: application/vnd.oci.image.index.v1+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.docker.distribution.manifest.v2+json" \
+    "https://registry.gitlab.com/v2/$1/manifests/$2"
+}
+
 # check_image <image_url> <expected_network>
 check_image() {
   IMAGE="$1"
   EXPECTED_NETWORK="$2"
 
-  # Parse the tag and hash from the image URL
-  TAG=$(echo "$IMAGE" | sed -E 's|.*thornode:([^@]*)@.*|\1|')
+  # A tag and a pinned digest, before anything else: a private image CI cannot read is only a
+  # warning below.
+  if ! echo "$IMAGE" | grep -qE '^[^@]+:[^@/]+@sha256:[0-9a-f]{64}$'; then
+    echo "Error: $IMAGE"
+    echo "Not pinned: an image of the version map needs a tag and an @sha256:<64 hex digits> digest"
+    exit 1
+  fi
+
+  # Parse the repository, tag and hash from the image URL. The version is the tag after its
+  # net, without a -bifrost suffix or the -<digest prefix> of an immutable published tag.
+  REPOSITORY=$(echo "$IMAGE" | sed -E 's|^registry.gitlab.com/([^:@]*)[:@].*|\1|')
+  TAG=$(echo "$IMAGE" | sed -E 's|^[^@]*:([^:@]*)@.*|\1|')
   HASH=$(echo "$IMAGE" | sed -E 's|.*@sha256:([^@]*)|\1|')
-  VERSION=$(echo "$TAG" | sed -E 's|.*-([^-]+)$|\1|')
+  VERSION=$(echo "$TAG" | sed -E 's/-[0-9a-f]{12}$//; s/-bifrost$//; s/^(mainnet|stagenet|chainnet)-//')
+
+  AUTH=$TOKEN
+  case $REPOSITORY in
+    thorchain/thornode) ;;
+    thorchain/thornode-release-pull*)
+      AUTH=$(private_registry_token "$REPOSITORY")
+      STATUS=none
+      [ -z "$AUTH" ] || STATUS=$(manifest_status "$REPOSITORY" "$TAG" "$AUTH")
+      case $STATUS in
+        200) ;;
+        404)
+          echo "Error: $IMAGE"
+          echo "$REPOSITORY has no tag $TAG"
+          exit 1
+          ;;
+        *)
+          echo "Warning: $IMAGE"
+          printf '%sNot checked: CI cannot read this private release image (%s; add node-launcher to the job token allowlist of %s)%s\n' "$RED" "$STATUS" "$REPOSITORY" "$RESET"
+          echo
+          HAS_WARNINGS=1
+          return
+          ;;
+      esac
+      # The version check below runs the image.
+      if ! echo "$CI_JOB_TOKEN" | docker login -u gitlab-ci-token --password-stdin registry.gitlab.com >/dev/null; then
+        echo "Warning: $IMAGE"
+        printf '%sNot checked: docker login with the job token failed%s\n' "$RED" "$RESET"
+        echo
+        HAS_WARNINGS=1
+        return
+      fi
+      ;;
+    *)
+      echo "Error: $IMAGE is not a thornode or release-pull image"
+      exit 1
+      ;;
+  esac
 
   # verify the tag matches the digest
-  DIGEST=$(gitlab_registry_digest $REGISTRY "$TAG" "$TOKEN")
+  DIGEST=$(gitlab_registry_digest "$REPOSITORY" "$TAG" "$AUTH")
   if [ "sha256:$HASH" != "$DIGEST" ]; then
     echo "Error: $IMAGE"
     echo "Digest mismatch: $HASH != $DIGEST"

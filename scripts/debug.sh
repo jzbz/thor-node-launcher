@@ -102,10 +102,11 @@ CONTAINER=$(jq 'del(.readinessProbe)' <<<"${CONTAINER}")
 CONTAINER=$(jq 'del(.livenessProbe)' <<<"${CONTAINER}")
 
 # create the run container spec
-VOLUMES=$(jq "${SPEC_PATH}.volumes" <<<"${DEPLOYMENT}")
+SOURCE=$(jq "${SPEC_PATH}" <<<"${DEPLOYMENT}")
 if [[ ${DBG_TARGET} == "cosmosfullnode" ]] && [[ ${DEPLOYMENT_NAME} != "thornode" ]]; then
-  VOLUMES=$(jq "${SPEC_PATH}.volumes" <<<"${POD}")
+  SOURCE=$(jq "${SPEC_PATH}" <<<"${POD}")
 fi
+VOLUMES=$(jq ".volumes" <<<"${SOURCE}")
 SPEC=$(
   cat <<EOF
 {
@@ -117,6 +118,7 @@ SPEC=$(
 }
 EOF
 )
+SPEC=$(with_pull_secrets "${SPEC}" "${SOURCE}")
 
 if [[ ${DBG_TARGET} == "cosmosfullnode" ]]; then
   disable_cosmosfullnode "${DEPLOYMENT_NAME}" "${POD_NAME}"

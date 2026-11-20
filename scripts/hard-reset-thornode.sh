@@ -18,7 +18,9 @@ echo
 warn "Destructive command, be careful, your service data volume data will be wiped out and restarted to sync from scratch"
 confirm
 
-IMAGE=$(kubectl -n "$NAME" get pod thornode-0 -o jsonpath='{$.spec.containers[0].image}')
+POD_SPEC=$(kubectl -n "$NAME" get pod thornode-0 -o json | jq .spec)
+IMAGE=$(jq -r '.containers[0].image' <<<"$POD_SPEC")
+[[ -n $IMAGE && $IMAGE != null ]] || die "Cannot read the image thornode-0 runs: is the node running?"
 SPEC=$(
   cat <<EOF
 {
@@ -43,8 +45,9 @@ SPEC=$(
 }
 EOF
 )
+SPEC=$(with_pull_secrets "$SPEC" "$POD_SPEC")
 
-disable_thornode thornode
+disable_cosmosfullnode thornode thornode
 kubectl wait --for=delete pods -l app.kubernetes.io/name=thornode -n "${NAME}" --timeout=5m >/dev/null 2>&1 || true
 kubectl run -n "$NAME" -it reset-thornode --rm --restart=Never --image="$IMAGE" --overrides="$SPEC"
-enable_thornode thornode
+enable_cosmosfullnode thornode thornode

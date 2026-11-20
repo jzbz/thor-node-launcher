@@ -10,7 +10,9 @@ echo "=> Exporting THORNode chain state from $boldgreen$NAME$reset"
 confirm
 
 DATE=$(date +%s)
-IMAGE=$(kubectl -n "$NAME" get pod thornode-0 -o jsonpath='{$.spec.containers[0].image}')
+POD_SPEC=$(kubectl -n "$NAME" get pod thornode-0 -o json | jq .spec)
+IMAGE=$(jq -r '.containers[0].image' <<<"$POD_SPEC")
+[[ -n $IMAGE && $IMAGE != null ]] || die "Cannot read the image thornode-0 runs: is the node running?"
 SPEC=$(
   cat <<EOF
 {
@@ -35,6 +37,7 @@ SPEC=$(
 }
 EOF
 )
+SPEC=$(with_pull_secrets "$SPEC" "$POD_SPEC")
 
 disable_cosmosfullnode thornode thornode
 kubectl wait --for=delete pods -l app.kubernetes.io/name=thornode -n "${NAME}" --timeout=5m >/dev/null 2>&1 || true

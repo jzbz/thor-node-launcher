@@ -32,6 +32,14 @@ lint:
       paths:
         # Golang templates in the YAML files cause panic.
         - "**/templates/**/*.yaml"
+    - linters:
+        - golangci-lint
+        - golangci-lint2
+      paths:
+        # pullkey targets Go 1.27 (go.mod), newer than the Go that builds trunk's golangci-lint.
+        # scripts/lint.sh and the image build run go vet and go test on it.
+        - ci/images/pullkey
+        - ci/images/pullkey/**
 runtimes:
   enabled:
     - python@3.10.8

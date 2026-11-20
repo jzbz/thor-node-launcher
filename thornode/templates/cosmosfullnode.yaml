@@ -36,9 +36,9 @@ spec:
     metadata:
       labels:
         {{- include "thornode.selectorLabels" . | nindent 8 }}
-  {{- with .Values.imagePullSecrets }}
+  {{- with include "thornode.imagePullSecrets" (dict "secrets" .Values.imagePullSecrets "release" .Values.releasePullSecret) }}
     imagePullSecrets:
-      {{- toYaml . | nindent 6 }}
+      {{- . | nindent 6 }}
   {{- end }}
 
     {{- if .Values.priorityClassName }}
@@ -284,9 +284,9 @@ spec:
       metadata:
         labels:
           {{- include "bifrost.selectorLabels" . | nindent 10 }}
-    {{- with .Values.bifrost.imagePullSecrets }}
+    {{- with include "thornode.imagePullSecrets" (dict "secrets" .Values.bifrost.imagePullSecrets "release" .Values.releasePullSecret) }}
       imagePullSecrets:
-        {{- toYaml . | nindent 8 }}
+        {{- . | nindent 8 }}
     {{- end }}
       serviceAccountName: {{ include "bifrost.serviceAccountName" . }}
       securityContext:
