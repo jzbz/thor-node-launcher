@@ -44,6 +44,15 @@ spec:
             # wallet (and importaddress) is removed entirely in Bitcoin 30.0 — the
             # daemon must stay on 29.x until Bifrost supports descriptor wallets.
             - -deprecatedrpc=create_bdb
+            # Bitcoin Core 29.1 (bitcoin/bitcoin#33106) and 30.x lowered the default
+            # minrelaytxfee/incrementalrelayfee from 1000 to 100 sat/kvB. Bifrost reads
+            # getnetworkinfo.relayfee and applies it as a flat per-transaction fee floor
+            # on UTXO outbounds (utxo/signer_internal.go), so a node whose daemon
+            # reports 100 sat signs a different change output than nodes whose daemons
+            # report 1000 sat and is blamed on every small outbound. Pin the pre-29.1
+            # defaults so the whole fleet keeps building identical transactions.
+            - -minrelaytxfee=0.00001
+            - -incrementalrelayfee=0.00001
           volumeMounts:
             - name: data
               mountPath: /home/bitcoin/.bitcoin
