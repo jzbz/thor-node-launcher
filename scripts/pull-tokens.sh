@@ -43,6 +43,8 @@ if [[ $- == *x* ]]; then
   echo "pull-tokens: tracing is switched off: it would print the tokens" >&2
 fi
 
+# This script's path, for usage, before the cd below breaks a relative $0.
+SELF=$(CDPATH='' cd -- "$(dirname -- "$0")" >/dev/null && pwd)/$(basename -- "$0")
 cd "$(dirname "$0")/.."
 
 PULL_PROJECT=
@@ -652,7 +654,9 @@ url_host() {
 # The APIs to read nodes from: both must serve this net's chain.
 # node_apis <net> [strict]: strict (a mainnet publish) always needs the second API.
 node_apis() {
-  local api_url=${THORNODE_API:-$(default_api "$1")} url network
+  # Apart from local, so that a die in default_api stops the run.
+  local api_url url network
+  api_url=${THORNODE_API:-$(default_api "$1")}
   NODE_APIS=("$api_url")
   if [[ -n ${THORNODE_API_CHECK-} ]]; then
     [[ $(url_host "$THORNODE_API_CHECK") != "$(url_host "$api_url")" ]] ||
@@ -681,11 +685,15 @@ list_nodes() {
 }
 
 cmd_issue() {
-  local net=$1 release=$2 expires=$3 replace=${4-} today low high
+  local net=$1 release=$2 expires=$3 replace=${4-} today low high real
   check_net_release "$net" "$release"
   [[ -z $replace || $replace == --replace ]] || die "unknown option $replace"
   need jq curl "$GLAB"
   [[ $expires =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || die "expires must be YYYY-MM-DD"
+  # A day that exists: the range check below compares strings, and GitLab would refuse it only
+  # once the first token is being created.
+  real=$(date -u -d "$expires" +%F 2>/dev/null || date -u -j -f %F "$expires" +%F 2>/dev/null || true)
+  [[ $real == "$expires" ]] || die "expires is not a date: $expires"
   today=$(date -u +%F)
   low=$(date -u -d "+$MIN_DAYS days" +%F 2>/dev/null || date -u -v+"${MIN_DAYS}"d +%F)
   high=$(date -u -d "+$MAX_DAYS days" +%F 2>/dev/null || date -u -v+"${MAX_DAYS}"d +%F)
@@ -710,6 +718,12 @@ cmd_issue() {
     check=$(list_nodes "$url") || die "cannot list nodes from $url"
     [[ $check == "$nodes" ]] || die "${NODE_APIS[0]} and $url disagree on the Active nodes or their keys"
   done
+  # Every node, before anything is written, asked or locked.
+  local address pubkey
+  while read -r address pubkey; do
+    [[ $address =~ ^$ADDRESS_RE$ ]] || die "$address is not a $net node address"
+    [[ $pubkey == "${PUB_HRP}1"* ]] || die "$pubkey is not a $net node key"
+  done <<<"$nodes"
 
   dir="pull-tokens/$net/$release"
   mkdir -p "$dir"
@@ -721,7 +735,7 @@ cmd_issue() {
   release_only "$tag" "$tags" ||
     die "$PULL_PROJECT must hold $tag (and $tag-bifrost, if any) and no other tag: run mirror first"
 
-  local live address pubkey out name response id stale failure created=0 skipped=0 made=()
+  local live out name response id stale failure created=0 skipped=0 made=()
   live=$(active_tokens "$(token_regex "$net" "$release")")
   # A live token without its file here is replaced (revoked) below. Many of them mean the wrong
   # checkout (one without pull-tokens/<net>/<release>/, or one that missed a re-issue), and nodes
@@ -743,8 +757,6 @@ cmd_issue() {
     confirm_always "$orphans nodes have a live token but no sealed file for it in $dir: is this the right, up-to-date checkout? Replacing revokes tokens nodes may already use (--replace skips this question)"
   fi
   while read -r address pubkey; do
-    [[ $address =~ ^$ADDRESS_RE$ ]] || die "$address is not a $net node address"
-    [[ $pubkey == "${PUB_HRP}1"* ]] || die "$pubkey is not a $net node key"
     out="$dir/$address.enc"
     name=$(token_name "$net" "$release" "$address")
     stale=${stales[i]}
@@ -1078,7 +1090,7 @@ cmd_unlock() {
 }
 
 usage() {
-  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,12p' "$SELF" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 

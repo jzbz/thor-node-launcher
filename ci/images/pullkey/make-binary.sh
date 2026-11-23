@@ -11,6 +11,11 @@ if [ "$1" = --native ]; then
   shift
 fi
 out=$1
+# A relative path is the caller's, not this directory's.
+case $out in
+  /*) ;;
+  *) out=$PWD/$out ;;
+esac
 cd "$(dirname "$0")"
 version=$(sed -n 's/^go //p' go.mod)
 # shellcheck disable=SC2086 # $target is empty or two assignments

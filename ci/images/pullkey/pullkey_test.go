@@ -6,6 +6,10 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -244,18 +248,87 @@ func TestOpenPicksOwnTokenAmongOthers(t *testing.T) {
 		t.Fatalf("unexpected docker config: %+v", config)
 	}
 	assertNoMnemonic(t, nodeKATs[0].mnemonic, out.String(), errOut.String())
-	if !strings.Contains(errOut.String(), "skipped 1 lines") && errOut.Len() != 0 {
-		t.Logf("stderr: %s", errOut.String())
+	// The lines it skipped are reported only when it finds no token.
+	if errOut.Len() != 0 {
+		t.Fatalf("stderr: %s", errOut.String())
+	}
+}
+
+// The largest token seal takes seals to a line of exactly maxSealedLine characters, and open
+// still reaches it. scripts/check-pullkey-image.sh holds the same bounds as literals: they must
+// be the ones derived here.
+func TestSealedLineBounds(t *testing.T) {
+	minLine := base64.StdEncoding.EncodedLen(eciesOverhead + 1)
+	if base64.StdEncoding.EncodedLen(maxSealInput+eciesOverhead) != maxSealedLine {
+		t.Fatalf("maxSealedLine %d is not the base64 length of the largest sealed token", maxSealedLine)
+	}
+	// In the repository (not in the image build, which only has this directory).
+	script, err := os.ReadFile("../../../scripts/check-pullkey-image.sh")
+	switch {
+	case err == nil:
+		bounds := fmt.Sprintf("${#LINE} < %d || ${#LINE} > %d", minLine, maxSealedLine)
+		if !strings.Contains(string(script), bounds) {
+			t.Fatalf("check-pullkey-image.sh does not check the .enc length as %q", bounds)
+		}
+	case !errors.Is(err, fs.ErrNotExist):
+		t.Fatal(err)
+	}
+	now = func() time.Time { return time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC) }
+	t.Cleanup(func() { now = time.Now })
+	// The registry's suffix is the one field without a length cap: pad it until the canonical
+	// token seal encrypts is maxSealInput bytes.
+	tok := token{V: 1, Registry: "registry.gitlab.com/thorchain/thornode-release-pull-", Username: "pull-node",
+		Token: "not-a-real-token", Release: "3.22.0", Expires: "2036-12-24"}
+	base, err := json.Marshal(tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok.Registry += strings.Repeat("a", maxSealInput-len(base))
+	payload, err := json.Marshal(tok)
+	if err != nil || len(payload) != maxSealInput {
+		t.Fatalf("payload of %d bytes, want %d (%v)", len(payload), maxSealInput, err)
+	}
+	line := sealFor(t, nodeKATs[0].bech, string(payload))
+	if n := len(strings.TrimSuffix(line, "\n")); n != maxSealedLine {
+		t.Fatalf("the largest token seals to %d characters, want %d", n, maxSealedLine)
+	}
+	var out, errOut bytes.Buffer
+	if code := run([]string{"open"}, strings.NewReader(nodeKATs[0].mnemonic+"\n"+line), &out, &errOut); code != exitOK ||
+		!strings.Contains(out.String(), "dockerconfigjson") || bytes.Count(out.Bytes(), []byte("\n")) != 1 {
+		t.Fatalf("open of the largest token: exit %d, stdout of %d bytes, stderr %q", code, out.Len(), errOut.String())
+	}
+}
+
+// A line longer than any sealed token (a mistake in the repository) is skipped, and hides no
+// token around it.
+func TestOpenLongLineHidesNoToken(t *testing.T) {
+	long := strings.Repeat("A", maxSealedLine+4) + "\n"
+	var out, errOut bytes.Buffer
+	if code := run([]string{"open"}, strings.NewReader(nodeKATs[0].mnemonic+"\n"+long), &out, &errOut); code != exitNoToken ||
+		!strings.Contains(errOut.String(), "skipped 1 lines that are not base64 sealed tokens") {
+		t.Fatalf("a long line alone: exit %d, stderr %q", code, errOut.String())
+	}
+	out.Reset()
+	stdin := nodeKATs[0].mnemonic + "\n" + sealFor(t, nodeKATs[0].bech, testPayload) + long +
+		sealFor(t, nodeKATs[0].bech, strings.Replace(testPayload, "Z9yQx", "later", 1))
+	if code := run([]string{"open", "--all"}, strings.NewReader(stdin), &out, &errOut); code != exitOK || bytes.Count(out.Bytes(), []byte("\n")) != 2 {
+		t.Fatalf("--all: exit %d, %d Secrets, stderr %q", code, bytes.Count(out.Bytes(), []byte("\n")), errOut.String())
+	}
+	out.Reset()
+	stdin = nodeKATs[0].mnemonic + "\n" + long + sealFor(t, nodeKATs[0].bech, testPayload)
+	if code := run([]string{"open"}, strings.NewReader(stdin), &out, &errOut); code != exitOK || out.Len() == 0 {
+		t.Fatalf("a token after a long line: exit %d", code)
 	}
 }
 
 func TestOpenNoTokenForThisNode(t *testing.T) {
-	stdin := nodeKATs[3].mnemonic + "\n" + sealFor(t, nodeKATs[0].bech, testPayload)
+	stdin := nodeKATs[3].mnemonic + "\n" + sealFor(t, nodeKATs[0].bech, testPayload) + "not base64 !!\n"
 	var out, errOut bytes.Buffer
 	if code := run([]string{"open"}, strings.NewReader(stdin), &out, &errOut); code != exitNoToken {
 		t.Fatalf("exit %d", code)
 	}
-	if out.Len() != 0 || !strings.Contains(errOut.String(), nodeKATs[3].bech) {
+	if out.Len() != 0 || !strings.Contains(errOut.String(), nodeKATs[3].bech) ||
+		!strings.Contains(errOut.String(), "skipped 1 lines that are not base64 sealed tokens") {
 		t.Fatalf("stdout %q stderr %q", out.String(), errOut.String())
 	}
 	assertNoMnemonic(t, nodeKATs[3].mnemonic, out.String(), errOut.String())
@@ -284,8 +357,9 @@ func TestOpenRefusesBadTokens(t *testing.T) {
 		}
 		stdin := nodeKATs[0].mnemonic + "\n" + base64.StdEncoding.EncodeToString(ct) + "\n"
 		var out, errOut bytes.Buffer
-		if code := run([]string{"open"}, strings.NewReader(stdin), &out, &errOut); code != exitNoToken || out.Len() != 0 {
-			t.Errorf("%s: exit %d, stdout %q", name, code, out.String())
+		if code := run([]string{"open"}, strings.NewReader(stdin), &out, &errOut); code != exitNoToken || out.Len() != 0 ||
+			!strings.Contains(errOut.String(), "skipped 1 malformed tokens sealed to this node") {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q", name, code, out.String(), errOut.String())
 		}
 		// A bad line sealed to this node does not hide a good one after it.
 		stdin += sealFor(t, nodeKATs[0].bech, testPayload)
@@ -310,7 +384,6 @@ func TestOpenInputErrors(t *testing.T) {
 		"bad name":        {[]string{"--name", "Bad_Name"}, nodeKATs[0].mnemonic + "\n"},
 		"positional arg":  {[]string{nodeKATs[0].mnemonic}, ""},
 		"too much input":  {nil, nodeKATs[0].mnemonic + "\n" + strings.Repeat("A", maxOpenInput)},
-		"line too long":   {nil, nodeKATs[0].mnemonic + "\n" + strings.Repeat("A", 70<<10) + "\n"},
 		"unknown command": {nil, ""},
 	} {
 		args := append([]string{"open"}, c.args...)

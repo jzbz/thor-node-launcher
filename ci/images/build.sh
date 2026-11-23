@@ -33,7 +33,7 @@ find ci/images/ -name version -printf '%h\n' | xargs basename -a | while read -r
   version=$(cat "ci/images/$image/version")
 
   # check to see if image version is already published
-  if docker manifest inspect "$REGISTRY:${image}-${version}" >/dev/null 2>&1; then
+  if lookup=$(docker manifest inspect "$REGISTRY:${image}-${version}" 2>&1 >/dev/null); then
     echo "Image ${image}:${version} already published."
     if [ "$image" = pullkey ]; then
       # An index would let other platforms carry another image.
@@ -45,6 +45,17 @@ find ci/images/ -name version -printf '%h\n' | xargs basename -a | while read -r
       verify_pullkey "$REGISTRY:$image-$version"
     fi
   else
+    # Nodes pin pullkey by digest, and a rebuild has another one: build it only when the registry
+    # says the tag is missing, never on a lookup that failed (network, 5xx, rate limit).
+    if [ "$image" = pullkey ] && [ "$CI_COMMIT_BRANCH" = "master" ]; then
+      case $lookup in
+        *"no such manifest"* | *"manifest unknown"*) ;;
+        *)
+          echo "Cannot tell whether $REGISTRY:$image-$version is published: $lookup"
+          exit 1
+          ;;
+      esac
+    fi
     echo "Building image $image:$version..."
     docker build -t "$REGISTRY:$image-$version" "ci/images/$image"
     if [ "$image" = pullkey ]; then

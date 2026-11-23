@@ -211,9 +211,10 @@ Per private release (`3.22.0` here):
    this checkout (the wrong checkout, or an interrupted run), it asks before it replaces them,
    since nodes may already use them: run it where the release's files are, or pass `--replace`.
    A node that churns in while the release is private has no token. Until the public flip, run
-   `issue` again with the same expiry after every churn (it creates tokens only for the nodes
-   without one) and commit the new files; that node then needs a `make update` from an
-   up-to-date checkout. Otherwise it takes the release only after the flip, which at a
+   `issue` again after every churn (it creates tokens only for the nodes without one), with an
+   expiry 30 to 60 days out from that day (the first run's date while it is still in that
+   range), and commit the new files; that node then needs a `make update` from an up-to-date
+   checkout. Otherwise it takes the release only after the flip, which at a
    coordinated upgrade means a `make update` inside the H-2h window.
 
 3. **Revoke** a leaked or unneeded token at any time:

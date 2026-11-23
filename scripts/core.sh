@@ -473,7 +473,7 @@ display_status() {
 # ci/images/pullkey), applies it as the $PULL_SECRET Secret and points thornode and bifrost at
 # it. Without a token for this node, it only makes sure no private image is needed before the
 # release is public.
-PULLKEY_IMAGE="registry.gitlab.com/thorchain/devops/node-launcher:pullkey-1.0.0"
+PULLKEY_IMAGE="registry.gitlab.com/thorchain/devops/node-launcher:pullkey-1.0.1"
 PULL_SECRET=thornode-private-pull
 # Image repositories (prefixes) that need a pull token: one release-pull project per net.
 PRIVATE_IMAGE_REPOS="registry.gitlab.com/thorchain/thornode-release-pull registry.gitlab.com/thorchain/thornode-private"
@@ -687,10 +687,6 @@ pull_patch_guard() {
   pull_keep_deployed_entries "$restore" "$patched" "$added"
 }
 
-# pull_keep_deployed_entries <entries> <patched heights> <new heights>: rewrites the version map
-# with the deployed entries at the patched heights and without the new ones, as a values file
-# added to EXTRA_ARGS, then checks that the render is exactly that: a --set in EXTRA_ARGS would
-# win over the file.
 # pull_trap_command <trap -p output>: the command of that trap, or nothing.
 pull_trap_command() {
   [[ -n $1 ]] || return 0
@@ -698,9 +694,22 @@ pull_trap_command() {
   printf '%s' "$3"
 }
 
+# pull_restore_traps <trap -p INT TERM output>: back to those INT and TERM handlers.
+pull_restore_traps() {
+  trap - INT TERM
+  [[ -z $1 ]] || eval "$1"
+}
+
+# pull_keep_deployed_entries <entries> <patched heights> <new heights>: rewrites the version map
+# with the deployed entries at the patched heights and without the new ones, as a values file
+# added to EXTRA_ARGS, then checks that the render is exactly that: a --set in EXTRA_ARGS would
+# win over the file.
 pull_keep_deployed_entries() {
   local restore=$1 patched=$2 added=$3 file height image refs ref entry wanted rendered
-  file=$(mktemp "${TMPDIR:-/tmp}/node-launcher-versions.XXXXXX")
+  # EXTRA_ARGS is split, and globbed, unquoted: the file's path must have nothing either changes.
+  local tmp=${TMPDIR:-/tmp}
+  [[ $tmp =~ ^[A-Za-z0-9._/-]+$ ]] || tmp=/tmp
+  file=$(mktemp "$tmp/node-launcher-versions.XXXXXX")
   # helm reads it in this run's deploy: nothing needs it after the run. An EXIT trap already
   # set (menu.sh restores the cursor in one) still runs first.
   PULL_VERSIONS_FILE=$file
@@ -911,12 +920,15 @@ pull_secret_apply() {
   spec=$(pullkey_pod_spec "$pod") || spec=
   # shellcheck disable=SC2310 # failing to restrict it is reported, not fatal
   pullkey_network_policy || warn "Could not apply the pullkey-deny-all NetworkPolicy: the pullkey pod may have network access"
+  # The caller's INT and TERM handlers come back once the pod is gone.
+  local caller_traps
+  caller_traps=$(trap -p INT TERM)
   trap 'kubectl -n "$NAME" delete pod "$pod" --ignore-not-found --wait=false >/dev/null 2>&1; exit 130' INT TERM
   if [[ -z $spec ]] ||
     ! kubectl -n "$NAME" run "$pod" --restart=Never --image="$PULLKEY_IMAGE" --overrides="$spec" >/dev/null ||
     ! kubectl -n "$NAME" wait --for=condition=Ready "pod/$pod" --timeout=2m >/dev/null; then
     kubectl -n "$NAME" delete pod "$pod" --ignore-not-found --wait=false >/dev/null 2>&1 || true
-    trap - INT TERM
+    pull_restore_traps "$caller_traps"
     warn "Could not start the pullkey pod"
     return 2
   fi
@@ -928,7 +940,12 @@ pull_secret_apply() {
     {
       kubectl -n "$NAME" get secret thornode-mnemonic -o jsonpath='{.data.mnemonic}' | base64 --decode | tr '\n' ' '
       echo
-      cat "${files[@]}"
+      # One line per file, whatever its last byte: a file without a final newline must not
+      # run into the next one (pullkey skips empty lines).
+      for file in "${files[@]}"; do
+        cat -- "$file"
+        echo
+      done
     } | kubectl -n "$NAME" exec -i "$pod" -- /pullkey open --all --name "$PULL_SECRET" --release "$release" --hrp "$hrp"
   ); then
     rc=0
@@ -936,7 +953,7 @@ pull_secret_apply() {
     rc=$?
   fi
   kubectl -n "$NAME" delete pod "$pod" --ignore-not-found --wait=false >/dev/null 2>&1 || true
-  trap - INT TERM
+  pull_restore_traps "$caller_traps"
   # Anyone can seal to a node's key, so a token is only used once GitLab accepts it: the first
   # live one wins, and an unchecked one only when GitLab could check none of them (no network, a
   # 5xx, a 403 that is not GitLab's own). A token GitLab denies is never used.

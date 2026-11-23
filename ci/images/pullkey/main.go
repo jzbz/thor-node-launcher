@@ -22,7 +22,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"crypto/rand"
 	"encoding/base64"
@@ -46,7 +45,9 @@ const (
 
 	maxOpenInput = 4 << 20  // the mnemonic and every node's sealed token
 	maxSealInput = 64 << 10 // one token
-	openDeadline = 2 * time.Minute
+	// The base64 of the largest token seal writes: open skips longer lines.
+	maxSealedLine = (maxSealInput + eciesOverhead + 2) / 3 * 4
+	openDeadline  = 2 * time.Minute
 )
 
 // now is replaced in tests.
@@ -196,11 +197,21 @@ func cmdOpen(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	self := formatNodePubKey(*hrp, priv.PubKey())
 
 	malformed, stale, invalid, found := 0, 0, 0, 0
-	lines := bufio.NewScanner(bytes.NewReader(input[nl+1:]))
-	lines.Buffer(make([]byte, 0, 4096), 64<<10)
-	for lines.Scan() {
-		line := bytes.TrimSpace(lines.Bytes())
+	// Line by line over the input already in memory (bounded by maxOpenInput): no line, however
+	// long, stops the search, so a bad line never hides a good one.
+	for rest := input[nl+1:]; len(rest) > 0; {
+		line := rest
+		if i := bytes.IndexByte(rest, '\n'); i >= 0 {
+			line, rest = rest[:i], rest[i+1:]
+		} else {
+			rest = nil
+		}
+		line = bytes.TrimSpace(line)
 		if len(line) == 0 || line[0] == '#' {
+			continue
+		}
+		if len(line) > maxSealedLine {
+			malformed++
 			continue
 		}
 		sealed, err := base64.StdEncoding.Strict().DecodeString(string(line))
@@ -240,15 +251,11 @@ func cmdOpen(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		found++
 	}
-	if lines.Err() != nil {
-		fmt.Fprintln(stderr, "pullkey open: a sealed token line is too long")
-		return exitUsage
-	}
 	if found > 0 {
 		return exitOK
 	}
 	if malformed > 0 {
-		fmt.Fprintf(stderr, "pullkey open: skipped %d lines that are not base64\n", malformed)
+		fmt.Fprintf(stderr, "pullkey open: skipped %d lines that are not base64 sealed tokens\n", malformed)
 	}
 	if invalid > 0 {
 		fmt.Fprintf(stderr, "pullkey open: skipped %d malformed tokens sealed to this node\n", invalid)

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Tests for scripts/pull-tokens.sh, scripts/check-pullkey-image.sh and setup_pull_secret in
 # scripts/core.sh, against mock glab, curl, crane and kubectl, with the real pullkey built from
-# ci/images/pullkey. Needs go, jq and helm (with thornode-stack dependencies buildable).
+# ci/images/pullkey. Needs go, jq, helm (with thornode-stack dependencies buildable), python3 with
+# PyYAML (the yq stand-in), util-linux script and setsid, and GNU date.
 # shellcheck disable=SC2310,SC2312,SC2030,SC2031 # assertions check their substitutions; subshells scope env
 set -euo pipefail
 # A step outside the checks that fails stops the run: say where, not only that it stopped.
@@ -45,6 +46,9 @@ fails_with() { # fails_with <text> <command>...: the command fails, and says <te
   fi
   [[ $out == *"$text"* ]]
 }
+stopped_saying() { # stopped_saying <text> <output>: the run stopped ($stopped), saying <text>
+  [[ $stopped == yes && $2 == *"$1"* ]]
+}
 wait_for() { # wait_for <text> <file>: until <file> holds <text>, 60 seconds at most
   local i
   for ((i = 0; i < 600; i++)); do
@@ -78,7 +82,8 @@ PULL_REPO=registry.gitlab.com/thorchain/thornode-release-pull
 
 mkdir -p "$ROOT/bin" "$ROOT/state"
 "$REPO/ci/images/pullkey/make-binary.sh" --native "$ROOT/bin/pullkey"
-"$REPO/ci/images/pullkey/make-binary.sh" "$ROOT/pullkey-linux-amd64"
+(cd "$ROOT" && "$REPO/ci/images/pullkey/make-binary.sh" pullkey-linux-amd64)
+check "make-binary.sh writes a relative output path in the caller's directory" test -s "$ROOT/pullkey-linux-amd64"
 
 # --- mocks -----------------------------------------------------------------------------
 
@@ -126,6 +131,10 @@ case "$method $path" in
         jq -c --argjson id "$id" 'select(.id != $id)' "$S/tokens.jsonl" >"$S/t" && mv "$S/t" "$S/tokens.jsonl"
         echo "mirror revoked $id" >>"$S/events"
       fi
+    fi
+    # MOCK_POST_SEES <file>: record whether that file is there when a token is created.
+    if [[ -n ${MOCK_POST_SEES-} ]]; then
+      if [[ -e $MOCK_POST_SEES ]]; then echo "post: file there" >>"$S/events"; else echo "post: no file" >>"$S/events"; fi
     fi
     # MOCK_TAGS_FAIL_AFTER_POST: listing the tags fails once a token was created.
     [[ -z ${MOCK_TAGS_FAIL_AFTER_POST-} ]] || touch "$S/tags-fail"
@@ -516,18 +525,18 @@ list_count() {
 
 reset_state
 echo old-tag >"$S/tags"
-check "issue refuses before mirror" fails pt issue mainnet 3.22.0 "$EXPIRES"
+check "issue refuses before mirror" fails_with 'run mirror first' pt issue mainnet 3.22.0 "$EXPIRES"
 MOCK_TAGS_FAIL=1 check "issue stops when the tags cannot be listed, and says so" fails_with 'cannot list the tags of thorchain/thornode-release-pull' pt issue mainnet 3.22.0 "$EXPIRES"
-CRANE_CORRUPT=1 check "mirror catches a digest mismatch" fails pt mirror mainnet 3.22.0 "$TN_IMAGE"
-check "mirror refuses an undigested image" fails pt mirror mainnet 3.22.0 registry.gitlab.com/thorchain/thornode-private:mainnet-3.22.0
-PROJECT_VISIBILITY=public check "mirror refuses a public pull project" fails pt mirror mainnet 3.22.0 "$TN_IMAGE"
-MOCK_ACCESS_TOKEN=1 check "mirror refuses a project with access tokens" fails pt mirror mainnet 3.22.0 "$TN_IMAGE"
-MOCK_GROUP_DEPLOY_TOKEN=1 check "mirror refuses a group deploy token that reads its registries" fails pt mirror mainnet 3.22.0 "$TN_IMAGE"
+CRANE_CORRUPT=1 check "mirror catches a digest mismatch" fails_with 'has digest sha256:0000' pt mirror mainnet 3.22.0 "$TN_IMAGE"
+check "mirror refuses an undigested image" fails_with 'must be pinned by @sha256 digest' pt mirror mainnet 3.22.0 registry.gitlab.com/thorchain/thornode-private:mainnet-3.22.0
+PROJECT_VISIBILITY=public check "mirror refuses a public pull project" fails_with 'is public: it must be private' pt mirror mainnet 3.22.0 "$TN_IMAGE"
+MOCK_ACCESS_TOKEN=1 check "mirror refuses a project with access tokens" fails_with 'has project access tokens' pt mirror mainnet 3.22.0 "$TN_IMAGE"
+MOCK_GROUP_DEPLOY_TOKEN=1 check "mirror refuses a group deploy token that reads its registries" fails_with 'has deploy tokens that read every registry in it' pt mirror mainnet 3.22.0 "$TN_IMAGE"
 for scope in api read_api read_registry; do
   MOCK_GROUP_ACCESS_TOKEN=$scope check "mirror refuses a group access token that reads its registries ($scope)" fails_with 'access tokens that read every registry' pt mirror mainnet 3.22.0 "$TN_IMAGE"
 done
 add_token other-token
-check "mirror refuses a project with other deploy tokens" fails pt mirror mainnet 3.22.0 "$TN_IMAGE"
+check "mirror refuses a project with other deploy tokens" fails_with 'has other deploy tokens' pt mirror mainnet 3.22.0 "$TN_IMAGE"
 : >"$S/tokens.jsonl" # deleted through the API: GitLab keeps no trace of it
 mirror_tty() {       # mirror_tty <answer>: mirror of TN_IMAGE and BF_IMAGE, answered at a terminal
   printf '%s\n' "$1" | script -qec "cd '$ROOT/repo' && ./scripts/pull-tokens.sh mirror mainnet 3.22.0 $TN_IMAGE $BF_IMAGE" /dev/null >"$S/mirror.out" 2>&1
@@ -547,7 +556,7 @@ mirror_tty y || true
 check "tokens refused before, a person says 20 minutes ago: the refusal is answered" mirror_quiet
 check "answering a refusal only appends to the state file" bash -c "head -c \$(wc -c <'$S/state.before') '$PULL_TOKENS_STATE' | cmp -s - '$S/state.before' && grep -q '^answered thorchain/thornode-release-pull ' '$PULL_TOKENS_STATE'"
 add_token other-token
-check "a refusal after an answer" fails pt mirror mainnet 3.22.0 "$TN_IMAGE"
+check "a refusal after an answer" fails_with 'has other deploy tokens' pt mirror mainnet 3.22.0 "$TN_IMAGE"
 : >"$S/tokens.jsonl"
 check "a refusal after an answer: mirror asks again" mirror_asks 'an earlier run refused other tokens'
 mirror_tty y || true
@@ -591,18 +600,26 @@ done
 
 # --- issue -----------------------------------------------------------------------------------
 
-check "issue refuses an expiry before 30 days" fails pt issue mainnet 3.22.0 "$(date -u -d '+10 days' +%F 2>/dev/null || date -u -v+10d +%F)"
-check "issue refuses an expiry after 60 days" fails pt issue mainnet 3.22.0 2099-01-01
-check "issue has no --standby" fails pt issue mainnet 3.22.0 "$EXPIRES" --standby
-THORNODE_API_CHECK='' check "issue needs a second node source" fails pt issue mainnet 3.22.0 "$EXPIRES"
-THORNODE_API_CHECK=http://liar check "issue refuses sources that disagree on a key" fails pt issue mainnet 3.22.0 "$EXPIRES"
-THORNODE_API_CHECK=http://stagenet-api check "issue refuses an API of another net" fails pt issue mainnet 3.22.0 "$EXPIRES"
+check "issue refuses an expiry before 30 days" fails_with 'expires must be 30 to 60 days out' pt issue mainnet 3.22.0 "$(date -u -d '+10 days' +%F 2>/dev/null || date -u -v+10d +%F)"
+check "issue refuses an expiry after 60 days" fails_with 'expires must be 30 to 60 days out' pt issue mainnet 3.22.0 2099-01-01
+# A day that does not exist, mostly inside the window as strings (the date check comes first).
+LOW=$(date -u -d '+30 days' +%F 2>/dev/null || date -u -v+30d +%F)
+NODAY="${LOW:0:7}-32"
+calls=$(wc -l <"$S/glab.log")
+check "issue refuses an expiry that is not a date, before anything else" bash -c "! (cd '$ROOT/repo' && ./scripts/pull-tokens.sh issue mainnet 3.22.0 $NODAY >'$S/noday.out' 2>&1) &&
+  grep -q 'expires is not a date: $NODAY' '$S/noday.out' && [[ \$(wc -l <'$S/glab.log') == $calls ]]"
+check "issue has no --standby" fails_with 'unknown option --standby' pt issue mainnet 3.22.0 "$EXPIRES" --standby
+THORNODE_API_CHECK='' check "issue needs a second node source" fails_with 'set THORNODE_API_CHECK' pt issue mainnet 3.22.0 "$EXPIRES"
+THORNODE_API_CHECK=http://liar check "issue refuses sources that disagree on a key" fails_with 'disagree on the Active nodes or their keys' pt issue mainnet 3.22.0 "$EXPIRES"
+THORNODE_API_CHECK=http://stagenet-api check "issue refuses an API of another net" fails_with 'serves thorchain-stagenet-2, not mainnet' pt issue mainnet 3.22.0 "$EXPIRES"
 check "nothing issued from bad sources" bash -c "[[ ! -s '$S/tokens.jsonl' ]]"
 cp "$S/nodes.json" "$S/nodes.good"
 jq '.[0].node_address = "sthor1zf3gsk7edzwl9syyefvfhle37cjtql35nd8hd7"' "$S/nodes.good" >"$S/nodes.json"
-check "issue refuses a node address of another net" fails pt issue mainnet 3.22.0 "$EXPIRES"
+calls=$(wc -l <"$S/glab.log")
+check "issue refuses a node address of another net" fails_with 'is not a mainnet node address' pt issue mainnet 3.22.0 "$EXPIRES"
 jq '.[0].pub_key_set.secp256k1 = "sthorpub1addwnpepqfshsq2y6ejy2ysxmq4gj8n8mzuzyulk9wh4n946jv5w2vpwdn2yuk3j50n"' "$S/nodes.good" >"$S/nodes.json"
-check "issue refuses a node key of another net" fails pt issue mainnet 3.22.0 "$EXPIRES"
+check "issue refuses a node key of another net" fails_with 'is not a mainnet node key' pt issue mainnet 3.22.0 "$EXPIRES"
+check "... before it takes the lock or writes anything" bash -c "! tail -n +$((calls + 1)) '$S/glab.log' | grep -q -- '-X POST projects/[^ ]*/variables' && [[ ! -e $DIR ]]"
 cp "$S/nodes.good" "$S/nodes.json"
 (cd "$ROOT/repo" && bash -x ./scripts/pull-tokens.sh issue mainnet 3.22.0 "$EXPIRES" >/dev/null 2>"$S/trace.err") && rc=0 || rc=$?
 check "issue switches off bash -x, so no token is traced" bash -c "[[ $rc == 0 ]] && grep -q 'tracing is switched off' '$S/trace.err' && ! grep -q SECRETMARK '$S/trace.err'"
@@ -635,7 +652,9 @@ check "the token is keyed by the release-pull project path" test "$sealed_regist
 cp "$DIR/$DOG_ADDR.enc" "$S/dog.enc"
 pt revoke mainnet 3.22.0 "$DOG_ADDR" 2>/dev/null
 cp "$S/dog.enc" "$DIR/$DOG_ADDR.enc" # an old file whose token is gone
-check "replacing a token drops the old file before the new token exists" bash -c "! (cd '$ROOT/repo' && PULLKEY=/bin/false ./scripts/pull-tokens.sh issue mainnet 3.22.0 $EXPIRES 2>/dev/null) && [[ ! -e $DIR/$DOG_ADDR.enc ]]"
+: >"$S/events"
+check "replacing a token drops the old file before the new token exists" bash -c "! (cd '$ROOT/repo' && MOCK_POST_SEES='$DIR/$DOG_ADDR.enc' PULLKEY=/bin/false ./scripts/pull-tokens.sh issue mainnet 3.22.0 $EXPIRES 2>/dev/null) &&
+  grep -qx 'post: no file' '$S/events' && ! grep -q 'post: file there' '$S/events' && [[ ! -e $DIR/$DOG_ADDR.enc ]]"
 pt issue mainnet 3.22.0 "$EXPIRES" 2>/dev/null
 : >"$S/events"
 mv "$DIR/$TORNADO_ADDR.enc" "$S/held.enc"
@@ -709,7 +728,7 @@ check "issue locks the project and lists the tags again before its first token, 
 
 add_token "pull-mainnet-3.22.0-rc1-$DOG_ADDR"
 check "list matches the release exactly (not 3.22.0-rc1)" test "$(list_count mainnet 3.22.0)" = 2
-check "mirror refuses while another release's tokens are live" fails pt mirror mainnet 3.22.0 "$TN_IMAGE"
+check "mirror refuses while another release's tokens are live" fails_with 'revoke the tokens of the other release first' pt mirror mainnet 3.22.0 "$TN_IMAGE"
 pt revoke mainnet 3.22.0-rc1 2>/dev/null
 pt revoke mainnet 3.22.0 "$DOG_ADDR" 2>"$S/revoke.err"
 check "revoke one node names the files it removed" grep -qx "=> removed pull-tokens/mainnet/3.22.0/$DOG_ADDR.enc pull-tokens/mainnet/3.22.0/$DOG_ADDR.id: commit that" "$S/revoke.err"
@@ -724,7 +743,8 @@ printf 'y\n' | script -qec "cd '$ROOT/repo' && ./scripts/pull-tokens.sh issue ma
 check "issue revokes the token of a node no longer Active when a person says so, and removes its files" bash -c "[[ ! -e $DIR/$DOG_ADDR.enc && ! -e $DIR/$DOG_ADDR.id && \$(cd '$ROOT/repo' && ./scripts/pull-tokens.sh list mainnet 3.22.0 | wc -l) == 1 ]]"
 cp "$S/nodes.active" "$S/nodes.json"
 pt issue mainnet 3.22.0 "$EXPIRES" 2>/dev/null
-check "revoke --all needs a net" fails pt revoke --all
+check "revoke --all needs a net" fails_with 'pull-tokens.sh revoke' pt revoke --all
+check "usage is printed when run from scripts/" bash -c "(cd '$ROOT/repo/scripts' && ./pull-tokens.sh 2>&1 || true) | grep -q 'pull-tokens.sh issue'"
 cp -r "$DIR" "$S/sealed-backup"
 rm -r "$DIR"
 check "issue refuses to replace live tokens that have no file here" bash -c "! (cd '$ROOT/repo' && $(declare -f no_tty); no_tty ./scripts/pull-tokens.sh issue mainnet 3.22.0 $EXPIRES </dev/null >/dev/null 2>&1) && [[ ! -e $DIR/$DOG_ADDR.enc ]] && [[ \$(jq -s '[.[] | select(.revoked | not)] | length' '$S/tokens.jsonl') == 2 ]]"
@@ -749,18 +769,18 @@ pt issue mainnet 3.22.0 "$EXPIRES" --replace 2>/dev/null
 check "... and --replace replaces that token and its files" bash -c "! cmp -s '$DIR/$DOG_ADDR.enc' '$S/dog-old.enc' &&
   [[ \$(cat '$DIR/$DOG_ADDR.id') != $NEW_DOG && \$(jq -s '[.[] | select(.revoked | not)] | length' '$S/tokens.jsonl') == 2 ]] &&
   grep -qx 'revoked $NEW_DOG' '$S/events'"
-THORNODE_API_CHECK=http://mock/other check "the two node APIs must be different hosts" fails pt issue mainnet 3.22.0 "$EXPIRES"
+THORNODE_API_CHECK=http://mock/other check "the two node APIs must be different hosts" fails_with 'are the same host' pt issue mainnet 3.22.0 "$EXPIRES"
 check "the same host on another port, with a user, in upper case: still the same host" bash -c "(cd '$ROOT/repo' && THORNODE_API_CHECK=https://u:p@MOCK.:8443/other ./scripts/pull-tokens.sh issue mainnet 3.22.0 $EXPIRES 2>&1 || true) | grep -q 'same host'"
 
 # --- publish -------------------------------------------------------------------------------------
 
-check "publish refuses a digest that is not the private tag's" fails pt publish mainnet 3.22.0 "sha256:$(printf 'f%.0s' {1..64})" "sha256:$BBBB" --coordinated
-check "publish needs the bifrost digest when bifrost has its own tag" fails pt publish mainnet 3.22.0 "sha256:$AAAA" --coordinated
+check "publish refuses a digest that is not the private tag's" fails_with ', not sha256:ffff' pt publish mainnet 3.22.0 "sha256:$(printf 'f%.0s' {1..64})" "sha256:$BBBB" --coordinated
+check "publish needs the bifrost digest when bifrost has its own tag" fails_with 'mainnet-3.22.0-bifrost is sha256:' pt publish mainnet 3.22.0 "sha256:$AAAA" --coordinated
 nodes_json 3.22.0 3.21.5
-check "publish (patch) refuses while half or fewer Active nodes run the release" fails pt publish mainnet 3.22.0 "sha256:$AAAA" "sha256:$BBBB"
+check "publish (patch) refuses while half or fewer Active nodes run the release" fails_with '1 of 2 Active nodes run 3.22.0' pt publish mainnet 3.22.0 "sha256:$AAAA" "sha256:$BBBB"
 check "nothing published before the majority" bash -c "! grep -q '^registry.gitlab.com/thorchain/thornode:' '$S/registry'"
 nodes_json 3.22.0-rc1 3.22.0-rc2
-check "publish (patch): release candidates do not count for the final release" fails pt publish mainnet 3.22.0 "sha256:$AAAA" "sha256:$BBBB"
+check "publish (patch): release candidates do not count for the final release" fails_with '0 of 2 Active nodes run 3.22.0' pt publish mainnet 3.22.0 "sha256:$AAAA" "sha256:$BBBB"
 # Each node API decides on its own: the second one can stop a publish the first one allows.
 nodes_json 3.21.5 3.21.5
 mv "$S/nodes.json" "$S/nodes2.json"
@@ -785,20 +805,20 @@ MOCK_HEIGHT=999749 check "publish --coordinated refuses more than 125 minutes be
 MOCK_SLOW_S=4 MOCK_HEIGHT=999750 check "publish --coordinated estimates with the measured time, not the rate it shows (6.004 s/block, shown 6.00: 1250 blocks are 125.08 minutes)" fails_with 'still about 126 min away' pt publish mainnet 3.22.0 "sha256:$AAAA" "sha256:$BBBB" --coordinated
 check "... and its progress line gives the same time" bash -c "(cd '$ROOT/repo' && MOCK_HEIGHT=999749 ./scripts/pull-tokens.sh publish mainnet 3.22.0 sha256:$AAAA sha256:$BBBB --coordinated 2>&1 || true) |
   grep -q 'latest 999749 at http://mock: about 126 min to go'"
-MOCK_HEIGHT=1002000 check "publish --coordinated refuses a height already passed (a patch release)" fails pt publish mainnet 3.22.0 "sha256:$AAAA" "sha256:$BBBB" --coordinated
+MOCK_HEIGHT=1002000 check "publish --coordinated refuses a height already passed (a patch release)" fails_with 'is already passed' pt publish mainnet 3.22.0 "sha256:$AAAA" "sha256:$BBBB" --coordinated
 nodes_json 3.22.0 3.22.0
 MOCK_CRANE_FAIL=registry.gitlab.com/thorchain/thornode: check "publish stops when it cannot read a public tag, rather than taking it for absent" fails_with 'cannot read registry.gitlab.com/thorchain/thornode:mainnet-3.22.0' pt publish mainnet 3.22.0 "sha256:$AAAA" "sha256:$BBBB"
 check "a mainnet publish always needs the second API, and does not offer PULL_TOKENS_SINGLE_SOURCE" bash -c "out=\$(cd '$ROOT/repo' && THORNODE_API_CHECK='' PULL_TOKENS_SINGLE_SOURCE=1 ./scripts/pull-tokens.sh publish mainnet 3.22.0 sha256:$AAAA sha256:$BBBB 2>&1) && exit 1; [[ \$out == *'a mainnet publish needs THORNODE_API_CHECK'* && \$out != *'PULL_TOKENS_SINGLE_SOURCE=1'* ]]"
 nodes_json
 cp "$ROOT/repo/thornode-stack/mainnet.yaml" "$S/mainnet.withheight"
 grep -v -e 'height: 1001000' -e "mainnet-3.22.0@sha256:$AAAA" "$S/mainnet.withheight" >"$ROOT/repo/thornode-stack/mainnet.yaml"
-check "publish --coordinated refuses a release without an upgrade height" fails pt publish mainnet 3.22.0 "sha256:$AAAA" "sha256:$BBBB" --coordinated
+check "publish --coordinated refuses a release without an upgrade height" fails_with 'has no upgrade height for 3.22.0' pt publish mainnet 3.22.0 "sha256:$AAAA" "sha256:$BBBB" --coordinated
 cp "$S/mainnet.withheight" "$ROOT/repo/thornode-stack/mainnet.yaml"
 check "publish --coordinated needs no majority 125 minutes before the height" bash -c "cd '$ROOT/repo' && MOCK_HEIGHT=999750 ./scripts/pull-tokens.sh publish mainnet 3.22.0 sha256:$AAAA sha256:$BBBB --coordinated >/dev/null 2>&1"
 check "... nor 100 minutes before it, with the digests already public" bash -c "cd '$ROOT/repo' && ./scripts/pull-tokens.sh publish mainnet 3.22.0 sha256:$AAAA sha256:$BBBB --coordinated 2>&1 |
   grep -q 'about 100 min to go at 6.00s/block'"
 echo "registry.gitlab.com/thorchain/thornode:mainnet-3.22.0 sha256:$(printf 'f%.0s' {1..64})" >>"$S/registry"
-check "publish refuses a different existing public digest" fails pt publish mainnet 3.22.0 "sha256:$AAAA" "sha256:$BBBB" --coordinated
+check "publish refuses a different existing public digest" fails_with 'already exists with sha256:ffff' pt publish mainnet 3.22.0 "sha256:$AAAA" "sha256:$BBBB" --coordinated
 # A Bifrost-only patch: the public THORNode image of 3.22.0, and a bifrost image not public yet.
 cp "$S/registry" "$S/registry.saved"
 grep -v '^registry.gitlab.com/thorchain/thornode:mainnet-3.22.0' "$S/registry.saved" >"$S/registry" || true
@@ -830,7 +850,7 @@ check "mirror asks before reusing the project after another release's tokens wer
 echo "thorchain/thornode-release-pull 99" >"$ROOT/revocations"
 check "mirror asks once per revocation" bash -c "cd '$ROOT/repo' && $(declare -f no_tty); no_tty ./scripts/pull-tokens.sh mirror mainnet 3.22.0 $TN_IMAGE </dev/null >/dev/null 2>&1"
 : >"$S/tokens.jsonl"
-MOCK_TAGS_FAIL=1 check "mirror stops when the tags cannot be listed" fails pt mirror mainnet 3.22.0 "$TN_IMAGE"
+MOCK_TAGS_FAIL=1 check "mirror stops when the tags cannot be listed" fails_with 'cannot list the tags' pt mirror mainnet 3.22.0 "$TN_IMAGE"
 pt mirror mainnet 3.22.0 "$TN_IMAGE" >/dev/null 2>&1
 check "re-mirroring with one shared image drops the separate bifrost tag" bash -c "grep -qx mainnet-3.22.0 '$S/tags' && ! grep -qx mainnet-3.22.0-bifrost '$S/tags'"
 add_token "pull-mainnet-3.21.0-$DOG_ADDR"
@@ -871,7 +891,7 @@ MOCK_DELETE_STOP=1 check "revoke stopped during the request stops" fails pt revo
 check "a revocation stopped during its request is timed from the stop" fails_with 'revoked less than 20 minutes ago' pt mirror mainnet 3.22.0 "$TN_IMAGE"
 awk '$1 == "deleted" { $4 = 0 } 1' "$ROOT/revocations" >"$S/revocations" && mv "$S/revocations" "$ROOT/revocations"
 add_token "pull-mainnet-3.21.0-$DOG_ADDR"
-MOCK_DELETE_FAIL=1 check "a failed revocation fails revoke" fails pt revoke mainnet 3.21.0
+MOCK_DELETE_FAIL=1 check "a failed revocation fails revoke" fails_with 'failed: list shows whether it is still live' pt revoke mainnet 3.21.0
 check "a failed revocation is recorded before and after its request" bash -c "[[ \$(awk '\$1 == \"deleted\" && \$4 > 0' '$ROOT/revocations' | wc -l) -eq 2 ]]"
 pt revoke mainnet 3.21.0 >/dev/null 2>&1
 awk '$1 == "deleted" { $4 = 0 } 1' "$ROOT/revocations" >"$S/revocations" && mv "$S/revocations" "$ROOT/revocations"
@@ -990,7 +1010,7 @@ printf '%s\n' "$LIVE_TOKENS" >"$S/tokens.jsonl"
 
 cp "$ROOT/repo/thornode-stack/mainnet.yaml" "$S/mainnet.yaml"
 echo "      image: $PULL_REPO:mainnet-3.22.0@sha256:$AAAA" >>"$ROOT/repo/thornode-stack/mainnet.yaml"
-check "cleanup refuses before the version map is flipped" fails pt cleanup mainnet 3.22.0
+check "cleanup refuses before the version map is flipped" fails_with 'merge the public flip first' pt cleanup mainnet 3.22.0
 cp "$S/mainnet.yaml" "$ROOT/repo/thornode-stack/mainnet.yaml"
 echo "      image: $PULL_REPO@sha256:$AAAA" >>"$ROOT/repo/thornode-stack/mainnet.yaml"
 check "cleanup refuses a version map that names the private image by digest alone" fails_with 'merge the public flip first' pt cleanup mainnet 3.22.0
@@ -1005,10 +1025,15 @@ mkdir -p "$DIR" && touch "$DIR/x.enc"
 pt revoke mainnet 3.22.0 2>/dev/null
 check "a bulk revoke removes the release's sealed files" test ! -e "$DIR"
 check "stagenet uses its own pull project" bash -c "(cd '$ROOT/repo' && ./scripts/pull-tokens.sh list stagenet) >/dev/null && grep -q 'thornode-release-pull-stagenet' '$S/glab.log'"
+command cp -f "$S/tags" "$S/tags.keep"
+echo stagenet-3.22.0 >"$S/tags"
+check "issue on stagenet without THORNODE_API stops there, saying so" bash -c "(cd '$ROOT/repo' && env -u THORNODE_API -u THORNODE_API_CHECK ./scripts/pull-tokens.sh issue stagenet 3.22.0 $EXPIRES >'$S/noapi.out' 2>&1 || true) &&
+  grep -q 'set THORNODE_API for stagenet' '$S/noapi.out' && ! grep -qE 'THORNODE_API_CHECK|chain id|node data comes from' '$S/noapi.out'"
+command cp -f "$S/tags.keep" "$S/tags"
 
 # --- setup_pull_secret --------------------------------------------------------------------
 
-DIGEST_IMAGE="registry.gitlab.com/thorchain/devops/node-launcher:pullkey-1.0.0@sha256:$(printf 'c%.0s' {1..64})"
+DIGEST_IMAGE="registry.gitlab.com/thorchain/devops/node-launcher:pullkey-1.0.1@sha256:$(printf 'c%.0s' {1..64})"
 HDIR="$ROOT/hookrepo/pull-tokens/mainnet/3.22.0"
 
 # hook <type> <mnemonic or ""> [image] -> prints EXTRA_ARGS; runs under set -e like update.sh.
@@ -1025,8 +1050,10 @@ hook() {
     [[ -z ${HOOK_CLEANUP-} ]] || trap 'echo "earlier EXIT trap" >>"$S/events"' EXIT
     NET=mainnet TYPE=$1 NAME=thornode EXTRA_ARGS="-f ./thornode-stack/mainnet.yaml -f $PUBLIC_VALUES ${HOOK_EXTRA-}"
     [[ -z ${HOOK_XTRACE-} ]] || set -x
+    [[ -z ${HOOK_TRAP-} ]] || trap 'echo caller-handler' INT TERM
     setup_pull_secret >"$S/hook.out" 2>&1
     set +x
+    [[ -z ${HOOK_TRAP-} ]] || trap -p INT TERM >"$S/traps-after"
     # The checks below render the deploy's values files after this subshell.
     [[ -n ${HOOK_CLEANUP-} ]] || trap - EXIT
     [[ -z ${HOOK_UPGRADE-} ]] || pull_secret_drop
@@ -1038,7 +1065,12 @@ seal_payload() { # seal_payload <pubkey> <token> [expires] [release] [registry]
     "${5:-$PULL_REPO}" "$2" "${4:-3.22.0}" "${3:-$EXPIRES}" | pullkey seal --pubkey "$1"
 }
 
-(cd "$REPO/thornode-stack" && helm dependency build --skip-refresh >/dev/null 2>&1) || true
+# Renders below need the dependencies: a failed build is reported here, not as a far-off stop.
+(cd "$REPO/thornode-stack" && helm dependency build --skip-refresh >/dev/null 2>"$S/dep-build.err") ||
+  {
+    echo "helm dependency build failed in thornode-stack:" >&2
+    cat "$S/dep-build.err" >&2
+  }
 PRIVATE_VALUES="$ROOT/private.yaml"
 {
   echo "thornode:"
@@ -1127,6 +1159,8 @@ mnemonic=${DOG_MNEMONIC/ /$'\r\n'}
 args=$(hook validator "${mnemonic/ /$'\n'}")
 check "a mnemonic stored over several lines (CRLF or LF) opens its token" bash -c "[[ '$args' == *releasePullSecret* ]] && jq -r '.data[\".dockerconfigjson\"]' '$S/applied.json' | base64 -d | jq_true '.auths[\"$PULL_REPO\"].password == \"SECRETMARK-dog-token\"'"
 
+args=$(HOOK_TRAP=1 hook validator "$DOG_MNEMONIC")
+check "setup_pull_secret gives the caller's INT and TERM handlers back" bash -c "[[ '$args' == *releasePullSecret* && \$(grep -c caller-handler '$S/traps-after') == 2 ]]"
 rm -f "$S/applied.json"
 args=$(hook validator "$BADGE_MNEMONIC")
 check "no token for this node: public path" bash -c "[[ ! -e '$S/applied.json' && '$args' != *releasePullSecret* ]] && grep -q 'No live pull token for this node' '$S/hook.out' && grep -q '$BADGE_PUB' '$S/hook.out'"
@@ -1306,10 +1340,10 @@ check "GitLab cannot be reached: the token is used unchecked" bash -c "[[ '$args
 args=$(MOCK_NO_AMD64=1 PULL_TOKEN_OPTIONAL=1 HOOK_EXTRA="-f $PRIVATE_VALUES" hook validator "$DOG_MNEMONIC")
 check "a cluster without amd64 nodes: said plainly, then the public path" bash -c "grep -q 'no amd64 node' '$S/hook.out' && [[ '$args' != *releasePullSecret* && '$args' == *'$FALLBACK'* ]]"
 if MOCK_NO_AMD64=1 HOOK_EXTRA="-f $PRIVATE_VALUES" hook validator "$DOG_MNEMONIC" >/dev/null 2>&1; then stopped=no; else stopped=yes; fi
-check "a cluster without amd64 nodes: stops when non-interactive" test "$stopped" = yes
+check "a cluster without amd64 nodes: stops when non-interactive" stopped_saying 'has no amd64 node' "$(cat "$S/hook.out")"
 
 : >"$S/kubectl.log"
-args=$(HOOK_EXTRA="-f $PRIVATE_VALUES" hook validator "$DOG_MNEMONIC" "registry.gitlab.com/thorchain/devops/node-launcher:pullkey-1.0.0")
+args=$(HOOK_EXTRA="-f $PRIVATE_VALUES" hook validator "$DOG_MNEMONIC" "registry.gitlab.com/thorchain/devops/node-launcher:pullkey-1.0.1")
 check "an unpinned helper image is never run" bash -c "! grep -q ' run ' '$S/kubectl.log' && grep -q 'no pinned pullkey image' '$S/hook.out' && [[ '$args' == *'$FALLBACK'* ]]"
 args=$(hook validator "")
 check "no mnemonic secret: warns, public path" bash -c "grep -q 'No thornode-mnemonic secret' '$S/hook.out' && [[ '$args' != *releasePullSecret* ]]"
@@ -1317,7 +1351,7 @@ check "no mnemonic secret: warns, public path" bash -c "grep -q 'No thornode-mne
 args=$(MOCK_POD_FAILS=1 hook validator "$DOG_MNEMONIC")
 check "the pod does not start (public version map): deleted, public path" bash -c "grep -q 'Could not start the pullkey pod' '$S/hook.out' && [[ '$args' != *releasePullSecret* ]] && grep -q 'kubectl delete pod pullkey-' '$S/events'"
 if MOCK_POD_FAILS=1 HOOK_EXTRA="-f $PRIVATE_VALUES" hook validator "$DOG_MNEMONIC" >/dev/null 2>&1; then stopped=no; else stopped=yes; fi
-check "the pod does not start, private last version: stops when non-interactive" test "$stopped" = yes
+check "the pod does not start, private last version: stops when non-interactive" stopped_saying 'Could not start the pullkey pod' "$(cat "$S/hook.out")"
 args=$(MOCK_POD_FAILS=1 PULL_TOKEN_OPTIONAL=1 HOOK_EXTRA="-f $PRIVATE_VALUES" hook validator "$DOG_MNEMONIC")
 check "the pod does not start, PULL_TOKEN_OPTIONAL=1: banner, then the public path" bash -c "grep -q 'will NOT run' '$S/hook.out' && [[ '$args' == *'$FALLBACK'* ]]"
 args=$(MOCK_POD_FAILS=1 MOCK_PULL_SECRET_RELEASE=3.22.0 HOOK_EXTRA="-f $PRIVATE_VALUES" hook validator "$DOG_MNEMONIC")
@@ -1345,11 +1379,11 @@ check "the pod does not start: a Secret of another release is not kept" bash -c 
 args=$(MOCK_K8S_DOWN=1 hook validator "$DOG_MNEMONIC")
 check "the mnemonic Secret cannot be read (public version map): warns, public path" bash -c "grep -q 'Could not read the thornode-mnemonic secret' '$S/hook.out' && [[ '$args' != *releasePullSecret* ]]"
 if MOCK_K8S_DOWN=1 HOOK_EXTRA="-f $PRIVATE_VALUES" hook validator "$DOG_MNEMONIC" >/dev/null 2>&1; then stopped=no; else stopped=yes; fi
-check "the mnemonic Secret cannot be read, private last version: stops like any open failure" test "$stopped" = yes
+check "the mnemonic Secret cannot be read, private last version: stops like any open failure" stopped_saying 'Could not read the thornode-mnemonic secret' "$(cat "$S/hook.out")"
 PRIVATE_REF="$PULL_REPO:mainnet-3.22.0@sha256:$AAAA"
 DEPLOYED_PUBLIC="99999999 $LAST_PUBLIC bifrost=$LAST_PUBLIC"
 if MOCK_CFN_HEIGHT=100000000 MOCK_CFN_VERSIONS="$DEPLOYED_PUBLIC" HOOK_EXTRA="-f $PRIVATE_VALUES" PULL_TOKEN_OPTIONAL=1 hook validator "$BADGE_MNEMONIC" >/dev/null 2>&1; then stopped=no; else stopped=yes; fi
-check "no token, private patch of a running height: the update refuses" test "$stopped" = yes
+check "no token, private patch of a running height: the update refuses" stopped_saying 'replaces the image this node runs at height 99999999' "$(cat "$S/hook.out")"
 UNDER_VALUES="$ROOT/under.yaml"
 {
   echo "thornode:"
@@ -1362,7 +1396,7 @@ UNDER_VALUES="$ROOT/under.yaml"
 } >"$UNDER_VALUES"
 DEPLOYED_RUNNING="28366100 $LAST_PUBLIC bifrost=$LAST_PUBLIC"
 if MOCK_CFN_VERSIONS="$DEPLOYED_RUNNING" HOOK_EXTRA="-f $UNDER_VALUES" PULL_TOKEN_OPTIONAL=1 hook validator "$BADGE_MNEMONIC" >/dev/null 2>&1; then stopped=no; else stopped=yes; fi
-check "no token, private patch under a newer public upgrade entry: the update refuses" test "$stopped" = yes
+check "no token, private patch under a newer public upgrade entry: the update refuses" stopped_saying 'replaces the image this node runs at height 28366100' "$(cat "$S/hook.out")"
 BIFROST_REF="$PULL_REPO:mainnet-3.22.0-bifrost@sha256:$BBBB"
 DEPLOYED_SAME="99999999 registry.gitlab.com/thorchain/thornode:mainnet-3.21.5@sha256:$(printf 'd%.0s' {1..64}) bifrost=$BIFROST_REF"
 args=$(MOCK_CFN_HEIGHT=100000000 MOCK_CFN_VERSIONS="$DEPLOYED_SAME" HOOK_EXTRA="-f $BIFROST_PRIVATE_VALUES" PULL_TOKEN_OPTIONAL=1 hook validator "$BADGE_MNEMONIC")
@@ -1381,16 +1415,19 @@ RUNNING=$(cd "$ROOT/hookrepo" && helm template ./thornode-stack $args --set glob
   awk '/^    versions:$/ { v = 1; next } v && !/^      / { v = 0 } v && /^      [ -] height: 28366100$/ { h = 1; next } h && /^      [ -] image: / { print $NF; h = 0 }')
 check "ALLOW_PATCH_GUARD_BYPASS=1 keeps the running image at every patched height" bash -c "[[ '$RUNNING' == '$LAST_PUBLIC' ]] && grep -q 'will NOT run' '$S/hook.out'"
 if MOCK_CFN_VERSIONS="$DEPLOYED_RUNNING" HOOK_EXTRA="-f $BOTH_VALUES --set thornode.versions[1].image=$PULL_REPO:mainnet-3.21.6@sha256:$AAAA" ALLOW_PATCH_GUARD_BYPASS=1 PULL_TOKEN_OPTIONAL=1 hook validator "$BADGE_MNEMONIC" >/dev/null 2>&1; then stopped=no; else stopped=yes; fi
-check "ALLOW_PATCH_GUARD_BYPASS=1 refuses when a --set overrides the kept version map" test "$stopped" = yes
+check "ALLOW_PATCH_GUARD_BYPASS=1 refuses when a --set overrides the kept version map" stopped_saying 'a --set in EXTRA_ARGS overrides the version map' "$(cat "$S/hook.out")"
 mkdir -p "$S/nomap"
 if MOCK_CFN_VERSIONS="$DEPLOYED_RUNNING" HOOK_EXTRA="-f $S/nomap/missing.yaml" PULL_TOKEN_OPTIONAL=1 hook validator "$BADGE_MNEMONIC" >/dev/null 2>&1; then stopped=no; else stopped=yes; fi
-check "no token, the version map cannot be rendered while a private release is in flight: the update refuses" test "$stopped" = yes
+check "no token, the version map cannot be rendered while a private release is in flight: the update refuses" stopped_saying 'while a private release is in flight: fix the error above' "$(cat "$S/hook.out")"
 check "... naming helm's own error" grep -q 'Could not render the version map: Error: .*missing.yaml' "$S/hook.out"
 args=$(MOCK_CFN_HEIGHT=100000000 MOCK_CFN_VERSIONS="$DEPLOYED_PUBLIC" HOOK_EXTRA="-f $PRIVATE_VALUES" ALLOW_PATCH_GUARD_BYPASS=1 PULL_TOKEN_OPTIONAL=1 hook validator "$BADGE_MNEMONIC")
 # shellcheck disable=SC2086 # $args is the hook's EXTRA_ARGS, split as core.sh splits them
 KEPT=$(cd "$ROOT/hookrepo" && helm template ./thornode-stack $args --set global.net=mainnet --show-only charts/thornode/templates/cosmosfullnode.yaml 2>/dev/null |
   awk '/^    versions:$/ { v = 1; next } v && !/^      / { v = 0 } v && /^      [ -] image: / { i = $NF } END { print i }')
 check "ALLOW_PATCH_GUARD_BYPASS=1: the update goes on, keeping the image deployed at that height" bash -c "[[ '$KEPT' == '$LAST_PUBLIC' ]] && grep -q 'keeps the images it runs at height 99999999' '$S/hook.out'"
+mkdir -p "$ROOT/tmp dir"
+args=$(TMPDIR="$ROOT/tmp dir" MOCK_CFN_HEIGHT=100000000 MOCK_CFN_VERSIONS="$DEPLOYED_PUBLIC" HOOK_EXTRA="-f $PRIVATE_VALUES" ALLOW_PATCH_GUARD_BYPASS=1 PULL_TOKEN_OPTIONAL=1 hook validator "$BADGE_MNEMONIC") || args=stopped
+check "ALLOW_PATCH_GUARD_BYPASS=1 with a TMPDIR holding a space: the kept version map still reaches helm" bash -c "[[ '$args' == *'-f /tmp/node-launcher-versions.'* ]]"
 file=$(MOCK_CFN_HEIGHT=100000000 MOCK_CFN_VERSIONS="$DEPLOYED_PUBLIC" HOOK_EXTRA="-f $PRIVATE_VALUES" ALLOW_PATCH_GUARD_BYPASS=1 PULL_TOKEN_OPTIONAL=1 HOOK_CLEANUP=1 hook validator "$BADGE_MNEMONIC" |
   grep -o '[^ ]*/node-launcher-versions\.[A-Za-z0-9]*' || true)
 check "the bypass values file is removed when the run ends, after an EXIT trap already set" bash -c "[[ -n '$file' && ! -e '$file' ]] && grep -q 'earlier EXIT trap' '$S/events'"
@@ -1422,7 +1459,7 @@ HEIGHTLESS_VALUES="$ROOT/heightless.yaml"
   echo "    - image: $PULL_REPO:mainnet-3.22.0@sha256:$AAAA"
 } >"$HEIGHTLESS_VALUES"
 if MOCK_CFN_HEIGHT=100000000 MOCK_CFN_VERSIONS="$DEPLOYED_PUBLIC" HOOK_EXTRA="-f $HEIGHTLESS_VALUES" ALLOW_PATCH_GUARD_BYPASS=1 PULL_TOKEN_OPTIONAL=1 hook validator "$BADGE_MNEMONIC" >/dev/null 2>&1; then stopped=no; else stopped=yes; fi
-check "no token, a private entry without a height: the update refuses, even with the bypass" test "$stopped" = yes
+check "no token, a private entry without a height: the update refuses, even with the bypass" stopped_saying 'A private version map entry has no height' "$(cat "$S/hook.out")"
 args=$(MOCK_CFN_VERSIONS="28366100 $LAST_PUBLIC" HOOK_EXTRA="-f $PRIVATE_VALUES" hook validator "$BADGE_MNEMONIC")
 check "no token, private upgrade at a new height: the update goes on" bash -c "[[ '$args' == *'$FALLBACK'* ]]"
 args=$(MOCK_CFN_VERSIONS="99999999 $PRIVATE_REF" HOOK_EXTRA="-f $PRIVATE_VALUES" hook validator "$BADGE_MNEMONIC")
@@ -1430,7 +1467,7 @@ check "no token, the upgrade already deployed by an earlier update: the update g
 args=$(MOCK_CFN_NOTFOUND=1 HOOK_EXTRA="-f $PRIVATE_VALUES" hook validator "$BADGE_MNEMONIC")
 check "no token, a new install: the update goes on" bash -c "[[ '$args' == *'$FALLBACK'* ]]"
 if MOCK_CFN_FAIL=1 HOOK_EXTRA="-f $PRIVATE_VALUES" hook validator "$BADGE_MNEMONIC" >/dev/null 2>&1; then stopped=no; else stopped=yes; fi
-check "no token, the deployed version map cannot be read: the update refuses" test "$stopped" = yes
+check "no token, the deployed version map cannot be read: the update refuses" stopped_saying 'Could not read the deployed version map' "$(cat "$S/hook.out")"
 fullnode_guard() {
   (
     cd "$ROOT/hookrepo"
@@ -1441,10 +1478,10 @@ fullnode_guard() {
     pull_fullnode_guard
   )
 }
-if MOCK_CFN_HEIGHT=100000000 MOCK_CFN_VERSIONS="$DEPLOYED_PUBLIC" HOOK_EXTRA="-f $PRIVATE_VALUES" fullnode_guard >/dev/null 2>&1; then stopped=no; else stopped=yes; fi
-check "fullnode, private patch of a running height: the update refuses" test "$stopped" = yes
-if MOCK_CFN_VERSIONS="$DEPLOYED_RUNNING" HOOK_EXTRA="-f $UNDER_VALUES" fullnode_guard >/dev/null 2>&1; then stopped=no; else stopped=yes; fi
-check "fullnode, private patch under a newer public upgrade entry: the update refuses" test "$stopped" = yes
+out=$(MOCK_CFN_HEIGHT=100000000 MOCK_CFN_VERSIONS="$DEPLOYED_PUBLIC" HOOK_EXTRA="-f $PRIVATE_VALUES" fullnode_guard 2>&1) && stopped=no || stopped=yes
+check "fullnode, private patch of a running height: the update refuses" stopped_saying 'replaces the image this node runs at height 99999999' "$out"
+out=$(MOCK_CFN_VERSIONS="$DEPLOYED_RUNNING" HOOK_EXTRA="-f $UNDER_VALUES" fullnode_guard 2>&1) && stopped=no || stopped=yes
+check "fullnode, private patch under a newer public upgrade entry: the update refuses" stopped_saying 'replaces the image this node runs at height 28366100' "$out"
 out=$(MOCK_CFN_VERSIONS="28366100 $LAST_PUBLIC" HOOK_EXTRA="-f $PRIVATE_VALUES" fullnode_guard 2>&1) && rc=0 || rc=$?
 check "fullnode, private upgrade at a new height: banner, the update goes on" grep -q 'will NOT run' <<<"$out"
 check "fullnode, private upgrade at a new height: the guard lets the update go on" test "$rc" = 0
@@ -1467,6 +1504,14 @@ done
 printf 'garbage\n' >"$HDIR/zzz.enc"
 args=$(hook validator "$DOG_MNEMONIC")
 check "a malformed sealed file does not block this node's token" bash -c "[[ '$args' == *releasePullSecret* ]]"
+# Sorted right before this node's file (its one token), a file without its final newline must
+# not run into it.
+GLUED="$HDIR/${DOG_ADDR%?}0.enc"
+seal_payload "$DOG_PUB" SECRETMARK-dog-token >"$HDIR/$DOG_ADDR.enc"
+seal_payload "$TORNADO_PUB" OTHER-node-token | tr -d '\n' >"$GLUED"
+args=$(hook validator "$DOG_MNEMONIC")
+check "a sealed file without its final newline does not hide the next file's token" bash -c "[[ \$(printf '%s\n' '$HDIR'/*.enc | grep -A1 -xF '$GLUED' | tail -n 1) == '$HDIR/$DOG_ADDR.enc' && '$args' == *releasePullSecret* ]]"
+rm -f "$GLUED"
 mv "$HDIR/$DOG_ADDR.enc" "$S/dog.enc"
 ln -s "$S/dog.enc" "$HDIR/$DOG_ADDR.enc"
 args=$(hook validator "$DOG_MNEMONIC")
@@ -1481,7 +1526,21 @@ check "two release directories: no token used" bash -c "grep -q 'More than one r
 # --- check-pullkey-image.sh ---------------------------------------------------------------
 
 rm -f "$HDIR/zzz.enc"
+seal_payload "$DOG_PUB" SECRETMARK-dog-token >"$HDIR/$DOG_ADDR.enc" # one token, as issue writes it
 check "check-pullkey-image refuses sealed tokens without a pinned helper" fails_with 'has sealed tokens, but PULLKEY_IMAGE is not pinned' "$ROOT/hookrepo/scripts/check-pullkey-image.sh"
+command cp -f "$HDIR/$DOG_ADDR.enc" "$S/dog-enc.bak"
+printf '%s' "$(cat "$S/dog-enc.bak")" >"$HDIR/$DOG_ADDR.enc"
+check "check-pullkey-image refuses a .enc without its final newline" fails_with "one line of base64 as pullkey seal writes it, not:
+pull-tokens/mainnet/3.22.0/$DOG_ADDR.enc" "$ROOT/hookrepo/scripts/check-pullkey-image.sh"
+cat "$S/dog-enc.bak" "$S/dog-enc.bak" >"$HDIR/$DOG_ADDR.enc"
+check "... or with two lines" fails_with "pull-tokens/mainnet/3.22.0/$DOG_ADDR.enc" "$ROOT/hookrepo/scripts/check-pullkey-image.sh"
+printf 'not base64 !!\n' >"$HDIR/$DOG_ADDR.enc"
+check "... or a line that is not base64" fails_with "pull-tokens/mainnet/3.22.0/$DOG_ADDR.enc" "$ROOT/hookrepo/scripts/check-pullkey-image.sh"
+printf 'AAAA\n' >"$HDIR/$DOG_ADDR.enc"
+check "... or base64 too short for a sealed token" fails_with "pull-tokens/mainnet/3.22.0/$DOG_ADDR.enc" "$ROOT/hookrepo/scripts/check-pullkey-image.sh"
+printf '%s\n' "$(printf 'A%.0s' {1..133})" >"$HDIR/$DOG_ADDR.enc"
+check "... or of a length base64 cannot have" fails_with "pull-tokens/mainnet/3.22.0/$DOG_ADDR.enc" "$ROOT/hookrepo/scripts/check-pullkey-image.sh"
+command cp -f "$S/dog-enc.bak" "$HDIR/$DOG_ADDR.enc"
 echo 12 >"$HDIR/$DOG_ADDR.id"
 check "check-pullkey-image takes the .id next to a sealed file" fails_with 'has sealed tokens, but PULLKEY_IMAGE is not pinned' "$ROOT/hookrepo/scripts/check-pullkey-image.sh"
 echo twelve >"$HDIR/$DOG_ADDR.id"

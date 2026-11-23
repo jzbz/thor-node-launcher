@@ -46,6 +46,21 @@ if [[ -n $BAD ]]; then
   echo "$BAD"
   exit 1
 fi
+# A .enc holds one sealed token as pullkey seal writes it: one line of base64, with its newline,
+# of 97 bytes of ECIES overhead and a token of 1 byte to 64 KiB (132 to 87512 characters).
+# pullkey derives the same bounds (maxSealedLine), and its TestSealedLineBounds checks these two.
+BAD=$(find pull-tokens -type f -name '*.enc' 2>/dev/null | while read -r ENC; do
+  LINE=$(<"$ENC")
+  if [[ $(wc -l <"$ENC") -ne 1 || -n $(tail -c 1 "$ENC") || ! $LINE =~ ^[A-Za-z0-9+/]+={0,2}$ ]] ||
+    ((${#LINE} % 4 != 0 || ${#LINE} < 132 || ${#LINE} > 87512)); then
+    echo "$ENC"
+  fi
+done || true)
+if [[ -n $BAD ]]; then
+  echo "a .enc in pull-tokens/ holds one sealed token, one line of base64 as pullkey seal writes it, not:"
+  echo "$BAD"
+  exit 1
+fi
 
 if [[ $IMAGE != "registry.gitlab.com/$REGISTRY:$TAG" && $IMAGE != "registry.gitlab.com/$REGISTRY:$TAG@sha256:"* ]]; then
   echo "PULLKEY_IMAGE ($IMAGE) is not $TAG from the node-launcher registry"

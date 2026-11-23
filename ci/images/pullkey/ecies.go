@@ -29,6 +29,9 @@ var errDecrypt = errors.New("decryption failed")
 func eciesKey(ephemeral *secp256k1.PublicKey, scalar *secp256k1.ModNScalar, point *secp256k1.PublicKey) ([]byte, error) {
 	var p, shared secp256k1.JacobianPoint
 	point.AsJacobian(&p)
+	// Not constant time, and on open the scalar is the node's key. Nothing can time it: the
+	// pullkey pod lives for one open, has no network (pullkey-deny-all), and only the operator
+	// can exec into it.
 	secp256k1.ScalarMultNonConst(scalar, &p, &shared)
 	// The point at infinity (Z = 0) becomes (0, 0) here. It needs a zero scalar,
 	// as secp256k1 has prime order and ParsePubKey only accepts curve points.
