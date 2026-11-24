@@ -4,3 +4,4 @@
 thornode-stack/charts
 backups
 __pycache__/
+*.local.yaml

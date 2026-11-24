@@ -39,8 +39,10 @@ keygen/keysign):
 | bifrost P2P (TSS)   | 5040        | no — keygen/keysign |
 | bifrost API (HTTP)  | 6040        | yes                 |
 
-Both variations advertise the proxy IP on-chain the same way. Set it once in an
-umbrella values overlay:
+Both variations advertise the proxy IP on-chain the same way. Set it once in your
+local values file, `thornode-stack/<net>.local.yaml` (see
+[Local values](../README.md#local-values)); the values shown in the rest of this
+guide go in the same file:
 
 ```yaml
 global:

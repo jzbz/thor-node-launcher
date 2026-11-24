@@ -67,17 +67,21 @@ Go to your main page (click your case in the upper left-hand corner.) Select "In
 
 ## Configure Prometheus
 
-### Edit prometheus/values.yaml
+### Edit prometheus/values.local.yaml
 
-If you are only using PagerDuty and DeadMan's Snitch you can use the optional convenience target to update the configuration:
+Put the alertmanager configuration in `prometheus/values.local.yaml`, not in the tracked `prometheus/values.yaml`: `make update` pulls the repository, and a local edit to a tracked file blocks that pull. See "Local values" in the [README](../README.md).
+
+If you are only using PagerDuty and DeadMan's Snitch you can use the optional convenience target, which writes the configuration to `prometheus/values.local.yaml` and redeploys Prometheus. It stops if that file already sets `alertmanager`:
 
 ```bash
 make set-monitoring
 ```
 
+If you ran `make set-monitoring` before it wrote the local file, your configuration is in the tracked `prometheus/values.yaml`, and the target stops. Move the uncommented alertmanager block from `prometheus/values.yaml` into `prometheus/values.local.yaml`, then restore the tracked file with `git checkout prometheus/values.yaml`.
+
 Alternatively, you man manually perform the following:
 
-- Remove the "# " from the start of lines 100 - 149.
+- Copy the commented alertmanager block you want from `prometheus/values.yaml` into `prometheus/values.local.yaml`, and remove the "# " from the start of its lines. The line numbers below are those of the block in `prometheus/values.yaml`.
 - On line 104, replace "XXX Insert Slack API here XXX" with the Slack Webhook URL from the Slack setup step 17.
 - On line 119, replace "XXX Insert Dead Man's Snitch URL here XXX" with the Unique Snitch URL from the DeadMan'sSnitch setup step 7.
 - On line 122, replace "XXX Insert PagerDuty Integration Key here XXX" with the PagerDuty Integration Key for Prometheus, from step 11 in the PagerDuty setp.

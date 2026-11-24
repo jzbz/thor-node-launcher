@@ -67,6 +67,51 @@ namespace `thornode`.
 make install
 ```
 
+## Local values
+
+To change a Helm value for your own node, don't edit the values files in this repository:
+`make update` pulls the repository first, and a local edit to a tracked file blocks that pull
+as soon as a release changes the same file. Put your overrides in a local values file next to
+the tracked one. Local values files are ignored by git, are left alone by `make pull` and
+`make update`, and are passed to Helm after the tracked file, so they override it. Only the
+commands in this table take a local values file:
+
+| Command                       | Tracked values file                     | Local values file                                   |
+| ----------------------------- | --------------------------------------- | --------------------------------------------------- |
+| `make install`, `make update` | `thornode-stack/<net>.yaml`             | `thornode-stack/<net>.local.yaml`                   |
+| `make install-loki`           | `loki/values.yaml`, `alloy/values.yaml` | `loki/values.local.yaml`, `alloy/values.local.yaml` |
+| `make install-prometheus`     | `prometheus/values.yaml`                | `prometheus/values.local.yaml`                      |
+
+`<net>` is `mainnet`, `stagenet` or `chainnet`. For example, `thornode-stack/mainnet.local.yaml`
+for a node that uses an external Bitcoin RPC instead of the bundled daemon:
+
+```yaml
+bitcoin-daemon:
+  enabled: false
+thornode:
+  bifrost:
+    env:
+      BIFROST_CHAINS_BTC_RPC_HOST: https://rpc.example.com/btc
+```
+
+A command that finds a local values file prints `=> Applying local values from <file>`, and
+the Helm diff it shows before the confirmation prompt includes the file's effect.
+
+- Helm merges maps key by key and replaces lists as a whole. Don't copy `thornode.versions`
+  into a local values file: your node would stay on the images listed there and stop
+  following new releases.
+- Set a key to `null` to remove a default.
+- Values the scripts pass with `--set` win over every values file, so a local values file
+  can't change them. For example: `global.net`, `global.mnemonicSecret`,
+  `global.passwordSecret`, `thornode.type`, `thornode.persistence.storageClassDefault`, and
+  the component switches that `make install` sets for the `fullnode` and `daemons` node types.
+- Don't put chain RPC credentials in a local values file. Bifrost takes those from the
+  `bifrost` secret, see `secretEnv` in [thornode/values.yaml](./thornode/values.yaml).
+- For `make install` and `make update`, a values file passed as `EXTRA_ARGS="-f <file>"` is
+  applied after the local values file.
+- `make set-monitoring` writes its alertmanager configuration to `prometheus/values.local.yaml`,
+  and stops if that file already sets `alertmanager`.
+
 ## THORNode commands
 
 The Makefile provide different commands to help you operate your THORNode.

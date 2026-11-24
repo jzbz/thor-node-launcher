@@ -4,17 +4,10 @@ source ./scripts/core.sh
 
 get_node_info
 
-case $NET in
-  mainnet)
-    EXTRA_ARGS="-f ./thornode-stack/mainnet.yaml $EXTRA_ARGS"
-    ;;
-  stagenet)
-    EXTRA_ARGS="-f ./thornode-stack/stagenet.yaml $EXTRA_ARGS"
-    ;;
-  chainnet)
-    EXTRA_ARGS="-f ./thornode-stack/chainnet.yaml $EXTRA_ARGS"
-    ;;
-esac
+# The network file, then the operator's local values file if any, then any
+# values file already passed in EXTRA_ARGS. get_node_info limits NET to the
+# three networks.
+EXTRA_ARGS="$(values_args "./thornode-stack/${NET}.yaml") ${EXTRA_ARGS}"
 
 DEFAULT_STORAGE_CLASS=$(kubectl get storageclass -o=jsonpath='{.items[?(@.metadata.annotations.storageclass\.kubernetes\.io/is-default-class=="true")].metadata.name}')
 EXTRA_ARGS="$EXTRA_ARGS --set thornode.persistence.storageClassDefault=$DEFAULT_STORAGE_CLASS"

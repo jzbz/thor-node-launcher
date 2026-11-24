@@ -170,6 +170,21 @@ node_exists() {
   kubectl get -n "$NAME" cosmosfullnode/thornode >/dev/null 2>&1
 }
 
+# Prints the helm flags for a tracked values file, followed by the operator's
+# local values file that goes with it when that file exists:
+#   ./loki/values.yaml -> "-f ./loki/values.yaml -f ./loki/values.local.yaml"
+# Local values files are gitignored and come after the tracked file, so they
+# override it. See "Local values" in README.md.
+values_args() {
+  local file="${1%.yaml}.local.yaml"
+  if [[ -f ${file} ]]; then
+    echo "=> Applying local values from ${file}" >&2
+    echo "-f $1 -f ${file}"
+  else
+    echo "-f $1"
+  fi
+}
+
 snapshot_available() {
   kubectl get crd volumesnapshots.snapshot.storage.k8s.io >/dev/null 2>&1
 }

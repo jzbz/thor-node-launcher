@@ -20,3 +20,5 @@
 .idea/
 *.tmproj
 .vscode/
+# Operator-local values files (see "Local values" in the repository README)
+*.local.yaml
