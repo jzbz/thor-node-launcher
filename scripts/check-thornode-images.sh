@@ -110,10 +110,34 @@ check_image() {
   IMAGE_COMMIT=$(echo "$IMAGE_VERSION_LONG" | yq -r '.commit')
   if [ "$IMAGE_NETWORK" = "mainnet" ]; then
     # check that the tag explicitly matches the image commit
-    REPO_COMMIT=$(curl -s "https://gitlab.com/api/v4/projects/13422983/repository/commits/v$VERSION" | jq -r .id)
+    TAG_COMMIT=$(curl -fs "https://gitlab.com/api/v4/projects/13422983/repository/commits/v$VERSION" | jq -r '.id // empty')
+    REPO_COMMIT=${TAG_COMMIT:-"unavailable (tag not found or lookup failed)"}
     if [ "$IMAGE_COMMIT" != "$REPO_COMMIT" ]; then
+      # a release built from a private patch has a commit that is not in the
+      # public repo at all - report that separately from the tag pointing at a
+      # different commit, which is a genuine mismatch
+      for ATTEMPT in $(seq 1 10); do
+        COMMIT_CODE=$(curl -s --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' "https://gitlab.com/api/v4/projects/13422983/repository/commits/$IMAGE_COMMIT") || COMMIT_CODE=000
+        if [ "$COMMIT_CODE" = 200 ] || [ "$COMMIT_CODE" = 404 ]; then
+          break
+        fi
+        if [ "$ATTEMPT" -lt 10 ]; then
+          echo "retrying commit $IMAGE_COMMIT (HTTP $COMMIT_CODE)..." >&2
+          sleep 5
+        fi
+      done
       echo "Warning: $IMAGE"
-      printf '%sCommit mismatch: image=%s tag=%s%s\n' "$RED" "$IMAGE_COMMIT" "$REPO_COMMIT" "$RESET"
+      echo "Image Commit: $IMAGE_COMMIT"
+      if [ "$COMMIT_CODE" = "404" ]; then
+        printf '%sCould not fetch image commit from repo (commit may be from a private patch), tag v%s is %s%s\n' "$RED" "$VERSION" "$REPO_COMMIT" "$RESET"
+      elif [ "$COMMIT_CODE" = "200" ] && [ -z "$TAG_COMMIT" ]; then
+        # the image commit is public, only the tag lookup failed - not a mismatch
+        printf '%sCould not fetch tag v%s from repo, image commit is in the public repo%s\n' "$RED" "$VERSION" "$RESET"
+      elif [ "$COMMIT_CODE" = "200" ]; then
+        printf '%sCommit mismatch: image=%s tag=%s%s\n' "$RED" "$IMAGE_COMMIT" "$REPO_COMMIT" "$RESET"
+      else
+        printf '%sCould not verify image commit from repo (HTTP %s after 10 attempts), tag v%s is %s%s\n' "$RED" "$COMMIT_CODE" "$VERSION" "$REPO_COMMIT" "$RESET"
+      fi
       echo
       HAS_WARNINGS=1
     fi

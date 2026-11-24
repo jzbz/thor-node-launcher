@@ -59,6 +59,7 @@ check-image-digests:
     - apk add py3-pip jq curl bash
     - pip3 install yq
   script:
+    - sh ./scripts/test-check-thornode-images.sh
     - ./scripts/check-thornode-images.sh
     - ./scripts/check-node-launcher-images.sh
     - ./scripts/check-midgard-images.sh
