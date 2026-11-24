@@ -8,8 +8,8 @@ global:
       tag: latest
       hash: 4edbd2beb5f78b1014028f4fbb99f3237d9561100b6881aabbf5acce2c4f9454
     alpineK8s:
-      tag: 1.25.16
-      hash: 7480dd21404b26776642a286395db36310a83f8f93ae3393692d5c1e15a5e16a
+      tag: 1.36.6
+      hash: e2d95501b5718673ba67693154fabe6c618dbe1211a32947d6d5cf16285e019b
     busybox:
       tag: latest
       hash: caa382c432891547782ce7140fb3b7304613d3b0438834dce1cad68896ab110a
