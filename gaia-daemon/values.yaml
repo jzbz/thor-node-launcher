@@ -55,6 +55,13 @@ versions:
   # ParameterChangeProposal decoding; wasmd 0.60.10 / wasmvm 2.3.6).
   - height: 33935300
     image: registry.gitlab.com/thorchain/devops/node-launcher:gaia-daemon-29.1.0@sha256:e0f8d53f5046a00dfd54803dab00f92750de15dfc2ccb71e43e64663c8f8b78e
+  # v29.2.0 emergency coordinated restart, no governance proposal: validators halted the Hub
+  # with halt-height 34125530 and restarted it on v29.2.0 (binary-only security release) at
+  # 2026-12-01 11:00 UTC; blocks resumed at 34125532. Height = the halt-height, so v29.2.0
+  # executes 34125531 onward and a daemon still on 29.1.0 swaps immediately. Signed by
+  # "Cosmos-Release" E6259F169C7B913DBB75DE025395305D29B88B32.
+  - height: 34125530
+    image: registry.gitlab.com/thorchain/devops/node-launcher:gaia-daemon-29.2.0@sha256:ea1f4d19880ea67c613dafbe183d43d188c704565185c74e87878ce594a318a7
 
 replicaCount: 1
 
