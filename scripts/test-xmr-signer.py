@@ -362,7 +362,8 @@ class SignerChartTests(unittest.TestCase):
         reserved = {"/run", "/run/secrets", "/var/run", "/var/run/secrets"}
         for mount in signer["volumeMounts"]:
             self.assertNotIn(str(pathlib.PurePosixPath(mount["mountPath"])), reserved)
-        self.assertIsNot(pod.get("automountServiceAccountToken"), False)
+        # The pod gets no automatic token; init-external-ip mounts it explicitly.
+        self.assertIs(pod.get("automountServiceAccountToken"), False)
         seed_mount = next(
             mount for mount in signer["volumeMounts"] if mount["name"] == "xmr-signer-seed"
         )
@@ -397,9 +398,12 @@ class SignerChartTests(unittest.TestCase):
                     shadow = mounts[name][token_path]
                     self.assertTrue(shadow["readOnly"])
                     self.assertIn("emptyDir", volumes[shadow["name"]])
-                for name in ("bifrost", "init-external-ip"):
-                    self.assertNotIn(token_path, mounts[name])
-                self.assertIsNot(pod.get("automountServiceAccountToken"), False)
+                self.assertNotIn(token_path, mounts["bifrost"])
+                # Only init-external-ip calls the API; it mounts the projected token.
+                api = mounts["init-external-ip"][token_path]
+                self.assertTrue(api["readOnly"])
+                self.assertIn("projected", volumes[api["name"]])
+                self.assertIs(pod.get("automountServiceAccountToken"), False)
 
     def test_signer_pvc_inherits_bifrost_storage_class(self):
         for settings, expected in (

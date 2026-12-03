@@ -108,6 +108,12 @@ serviceAccount:
   # The name of the service account to use.
   # If not set and create is true, a name is generated using the fullname template
   name:
+  # The chart creates the account with automountServiceAccountToken: false and
+  # mounts a token only into the containers that need the API (ip-init,
+  # version-check, version-check-interval). The node container mounts an empty
+  # volume at the token path, so it gets no token even with create: false and an
+  # account that automounts. Other containers the operator adds would, so set
+  # automountServiceAccountToken: false on your own account too.
 
 priorityClassName: ""
 
@@ -389,6 +395,10 @@ bifrost:
     # The name of the service account to use.
     # If not set and create is true, a name is generated using the fullname template
     name:
+    # The chart creates the account with automountServiceAccountToken: false,
+    # and the bifrost pod also sets it, so only init-external-ip, which mounts
+    # it explicitly, holds the account's token. Containers in the pod share its
+    # network, so this limits credentials, not network access to the API.
 
   priorityClassName: ""
 

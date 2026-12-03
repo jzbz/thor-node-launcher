@@ -1,35 +1,36 @@
 {{- if .Values.serviceAccount.create -}}
+{{- $fullname := include "thornode.fullname" . -}}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: {{ include "thornode.fullname" . }}
+  name: {{ $fullname }}
   labels:
     {{- include "thornode.labels" . | nindent 4 }}
+# Only ip-init, version-check and version-check-interval carry the service
+# account token (see thornode.kubeApiAccessVolume in _helpers.tpl). These rules
+# are the least those three need.
 rules:
+  {{- include "thornode.externalIPRules" (dict "root" . "fullname" $fullname) | trim | nindent 2 }}
+  # cosmos-operator versioncheck: read its own pod to find the CosmosFullNode,
+  # then report the node's height on its status. The operator names pods
+  # <fullname>-<ordinal> from spec.ordinals.start, which cosmosfullnode.yaml pins
+  # to 0. With no replicas there is no pod to read, and an empty resourceNames
+  # would match every pod, so the rule is left out.
+  {{- if gt (int .Values.replicaCount) 0 }}
   - apiGroups: [""]
-    resources: ["configmaps"]
-    verbs: ["create"]
-  - apiGroups: [""]
-    resources: ["configmaps"]
+    resources: ["pods"]
     resourceNames:
-      - {{ include "thornode.fullname" . }}-external-ip
-    verbs: ["get", "update", "patch"]
-  - apiGroups: [""]
-    resources: ["services"]
-    resourceNames:
-      {{- if .Values.global.gateway.enabled }}
-      - {{ .Values.global.gateway.name }}
-      {{- else }}
-      - {{ include "thornode.fullname" . }}
+      {{- range $i := until (int .Values.replicaCount) }}
+      - {{ printf "%s-%d" $fullname $i | quote }}
       {{- end }}
-    verbs: ["get", "patch"]
-  - apiGroups: [""]
-    resources: ["namespaces", "pods"]
-    verbs: ["get", "list"]
+    verbs: ["get"]
+  {{- end }}
   - apiGroups: ["cosmos.strange.love"]
     resources: ["cosmosfullnodes"]
+    resourceNames: [{{ $fullname | quote }}]
     verbs: ["get"]
   - apiGroups: ["cosmos.strange.love"]
     resources: ["cosmosfullnodes/status"]
+    resourceNames: [{{ $fullname | quote }}]
     verbs: ["patch"]
 {{- end -}}

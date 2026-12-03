@@ -71,9 +71,7 @@
     - name: xmr-signer-state
       mountPath: /state
     # No ServiceAccount token here either; see the signer container.
-    - name: xmr-signer-no-api-token
-      mountPath: /var/run/secrets/kubernetes.io/serviceaccount
-      readOnly: true
+    {{- include "thornode.noApiTokenMount" (dict "name" "xmr-signer-no-api-token") | nindent 4 }}
 {{- end -}}
 
 {{- define "bifrost.xmrSigner.env" -}}
@@ -147,9 +145,7 @@
     # The signer never calls the Kubernetes API, so it gets no token. A mount at
     # the token path stops ServiceAccount admission injecting the pod's token
     # into this container only.
-    - name: xmr-signer-no-api-token
-      mountPath: /var/run/secrets/kubernetes.io/serviceaccount
-      readOnly: true
+    {{- include "thornode.noApiTokenMount" (dict "name" "xmr-signer-no-api-token") | nindent 4 }}
   # Kubelet cannot HTTP-probe a loopback-only listener from outside the pod.
   # /ready is an activation/monitoring gate, not pod routing or restart policy:
   # daemon outages/key recovery must not remove Bifrost's P2P endpoint.
@@ -182,8 +178,5 @@
   emptyDir:
     medium: Memory
     sizeLimit: 1Mi
-- name: xmr-signer-no-api-token
-  emptyDir:
-    medium: Memory
-    sizeLimit: 1Ki
+{{ include "thornode.noApiTokenVolume" (dict "name" "xmr-signer-no-api-token" "medium" "Memory" "sizeLimit" "1Ki") }}
 {{- end -}}

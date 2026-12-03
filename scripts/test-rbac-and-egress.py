@@ -31,6 +31,147 @@ class RbacAndEgressTests(unittest.TestCase):
             capture_output=True,
         )
 
+    def test_thornode_role_scopes_version_check_permissions(self):
+        for replicas in (0, 1, 2):
+            with self.subTest(replicas=replicas):
+                docs = helm_template(
+                    "thornode-stack",
+                    values_files=["thornode-stack/mainnet.yaml"],
+                    sets=[("global.net", "mainnet"), ("thornode.replicaCount", replicas)],
+                )
+                cfn_doc = next(d for d in docs if d["kind"] == "CosmosFullNode" and d["metadata"]["name"] == "thornode")
+                # The launcher scripts and the Role both assume pods numbered from 0.
+                self.assertEqual(cfn_doc["spec"]["ordinals"], {"start": 0})
+                roles = {d["metadata"]["name"]: d for d in docs if d["kind"] == "Role"}
+                for name in ("thornode", "bifrost"):
+                    for rule in roles[name]["rules"]:
+                        # A wildcard would grant what the named rules below only seem to limit.
+                        for key in ("apiGroups", "resources", "verbs", "resourceNames"):
+                            self.assertNotIn("*", rule.get(key, []), f"{name} Role has a wildcard {key}: {rule}")
+                        # An empty resourceNames matches every object of the resource.
+                        if "resourceNames" in rule:
+                            self.assertTrue(rule["resourceNames"], f"{name} Role has an empty resourceNames: {rule}")
+                rules = roles["thornode"]["rules"]
+                pod_rules = [r for r in rules if "pods" in r.get("resources", [])]
+                if replicas == 0:
+                    self.assertEqual(pod_rules, [], "thornode Role reads pods with no replicas")
+                else:
+                    self.assertEqual(len(pod_rules), 1)
+                    self.assertEqual(pod_rules[0]["verbs"], ["get"])
+                    self.assertEqual(
+                        pod_rules[0]["resourceNames"], [f"thornode-{i}" for i in range(replicas)]
+                    )
+                # Every rule counts: Kubernetes grants the union, so a broader
+                # rule ahead of the scoped one must fail here.
+                cfn_rules = [r for r in rules if "cosmos.strange.love" in r.get("apiGroups", [])]
+                self.assertEqual(
+                    sorted((tuple(r["resources"]), tuple(r["verbs"]), tuple(r.get("resourceNames", []))) for r in cfn_rules),
+                    [
+                        (("cosmosfullnodes",), ("get",), ("thornode",)),
+                        (("cosmosfullnodes/status",), ("patch",), ("thornode",)),
+                    ],
+                )
+
+    def test_static_external_ip_grants_no_service_access(self):
+        for gw_enabled in ("true", "false"):
+            for external_ip in ("", "203.0.113.7"):
+                with self.subTest(gateway_enabled=gw_enabled, external_ip=external_ip):
+                    docs = helm_template(
+                        "thornode-stack",
+                        values_files=["thornode-stack/mainnet.yaml"],
+                        sets=[
+                            ("global.net", "mainnet"),
+                            ("global.gateway.enabled", gw_enabled),
+                            ("global.externalIP", external_ip),
+                        ],
+                    )
+                    roles = {d["metadata"]["name"]: d for d in docs if d["kind"] == "Role"}
+                    for name in ("thornode", "bifrost"):
+                        service_rules = [r for r in roles[name]["rules"] if "services" in r.get("resources", [])]
+                        if external_ip:
+                            # external-ip.sh makes no Service call with a static address.
+                            self.assertEqual(service_rules, [], f"{name} Role keeps Service access with a static IP")
+                        else:
+                            expected = "gateway" if gw_enabled == "true" else name
+                            self.assertEqual(len(service_rules), 1)
+                            self.assertEqual(service_rules[0]["resourceNames"], [expected])
+                            self.assertEqual(service_rules[0]["verbs"], ["get", "patch"])
+
+    def test_node_container_gets_no_token_under_caller_managed_account(self):
+        for create in ("true", "false"):
+            with self.subTest(service_account_create=create):
+                docs = helm_template(
+                    "thornode-stack",
+                    values_files=["thornode-stack/mainnet.yaml"],
+                    sets=[
+                        ("global.net", "mainnet"),
+                        ("thornode.serviceAccount.create", create),
+                        ("thornode.serviceAccount.name", "caller-sa" if create == "false" else ""),
+                    ],
+                )
+                pod = next(
+                    d for d in docs if d["kind"] == "CosmosFullNode" and d["metadata"]["name"] == "thornode"
+                )["spec"]["podTemplate"]
+                volumes = {v["name"]: v for v in pod["volumes"]}
+                node = next(c for c in pod["containers"] if c["name"] == "node")
+                # Admission injects no token where a container already mounts the path.
+                shadow = [m for m in node["volumeMounts"] if m["mountPath"] == TOKEN_PATH]
+                self.assertEqual(len(shadow), 1)
+                self.assertTrue(shadow[0]["readOnly"])
+                self.assertIn("emptyDir", volumes[shadow[0]["name"]])
+
+    def test_external_ip_configmap_rules_are_exact(self):
+        # Both init scripts need these even with global.externalIP set.
+        for external_ip in ("", "203.0.113.7"):
+            with self.subTest(external_ip=external_ip):
+                docs = helm_template(
+                    "thornode-stack",
+                    values_files=["thornode-stack/mainnet.yaml"],
+                    sets=[("global.net", "mainnet"), ("global.externalIP", external_ip)],
+                )
+                roles = {d["metadata"]["name"]: d for d in docs if d["kind"] == "Role"}
+                for name in ("thornode", "bifrost"):
+                    # Whole rules, so a changed API group or an extra resource fails too.
+                    cm_rules = [r for r in roles[name]["rules"] if "configmaps" in r.get("resources", [])]
+                    expected = [
+                        {
+                            "apiGroups": [""],
+                            "resources": ["configmaps"],
+                            "resourceNames": [f"{name}-external-ip"],
+                            "verbs": ["get", "patch"],
+                        },
+                        {"apiGroups": [""], "resources": ["configmaps"], "verbs": ["create"]},
+                    ]
+                    self.assertCountEqual(cm_rules, expected)
+                    # create is the one unscoped grant; nothing else may carry it.
+                    creators = [r for r in roles[name]["rules"] if "create" in r.get("verbs", [])]
+                    self.assertEqual(creators, [expected[1]])
+
+    def test_token_projection_serves_what_the_clients_read(self):
+        docs = helm_template("thornode-stack", values_files=["thornode-stack/mainnet.yaml"], sets=[("global.net", "mainnet")])
+        cfn = next(d for d in docs if d["kind"] == "CosmosFullNode" and d["metadata"]["name"] == "thornode")
+        pods = [cfn["spec"]["podTemplate"]] + cfn["spec"].get("additionalVersionedPods", [])
+        self.assertEqual(len(pods), 2)  # thornode and bifrost
+        for pod in pods:
+            volume = next(v for v in pod["volumes"] if v["name"] == "kube-api-access")
+            # kubectl, client-go and the operator's versioncheck read exactly these
+            # three files; each must come from its source, not just exist. This is
+            # the volume ServiceAccount admission would have injected.
+            self.assertEqual(
+                volume["projected"]["sources"],
+                [
+                    {"serviceAccountToken": {"path": "token", "expirationSeconds": 3607}},
+                    {"configMap": {"name": "kube-root-ca.crt", "items": [{"key": "ca.crt", "path": "ca.crt"}]}},
+                    {
+                        "downwardAPI": {
+                            "items": [
+                                {"path": "namespace", "fieldRef": {"apiVersion": "v1", "fieldPath": "metadata.namespace"}}
+                            ]
+                        }
+                    },
+                ],
+            )
+
     def test_rbac_no_wildcard_configmap_or_service_writes(self):
         for net in ("mainnet", "stagenet", "chainnet"):
             for gw_enabled in ("true", "false"):

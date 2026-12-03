@@ -95,6 +95,97 @@ image: busybox:{{ .Values.global.images.busybox.tag }}@sha256:{{ .Values.global.
 {{- end -}}
 
 {{/*
+Service account token for the containers that talk to the API server.
+
+The chart's ServiceAccounts set automountServiceAccountToken: false, so no
+container receives a token unless it mounts this volume. The node and bifrost
+containers face the internet and never call the API; external-ip.sh (ip-init,
+init-external-ip) and the operator's versioncheck (version-check,
+version-check-interval) do. This is the same projected volume the kubelet
+would mount automatically, at the same path, so kubectl and client-go find it
+without configuration. The Roles grant only what those scripts use.
+*/}}
+{{- define "thornode.kubeApiAccessVolume" -}}
+- name: kube-api-access
+  projected:
+    defaultMode: 0644
+    sources:
+      - serviceAccountToken:
+          path: token
+          expirationSeconds: 3607
+      - configMap:
+          name: kube-root-ca.crt
+          items:
+            - key: ca.crt
+              path: ca.crt
+      - downwardAPI:
+          items:
+            - path: namespace
+              fieldRef:
+                apiVersion: v1
+                fieldPath: metadata.namespace
+{{- end -}}
+
+{{- define "thornode.kubeApiAccessMount" -}}
+- name: kube-api-access
+  mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+  readOnly: true
+{{- end -}}
+
+{{/*
+A read-only empty volume at the token path. ServiceAccount admission does not
+inject a token into a container that already mounts something there, so the
+node container stays tokenless even under an account that automounts.
+Both take a dict: optional "name" (default no-api-token), and for the volume
+optional "medium" and "sizeLimit" (default 1Mi).
+*/}}
+{{- define "thornode.noApiTokenVolume" -}}
+- name: {{ .name | default "no-api-token" }}
+  emptyDir:
+    {{- with .medium }}
+    medium: {{ . }}
+    {{- end }}
+    sizeLimit: {{ .sizeLimit | default "1Mi" }}
+{{- end -}}
+
+{{- define "thornode.noApiTokenMount" -}}
+- name: {{ .name | default "no-api-token" }}
+  mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+  readOnly: true
+{{- end -}}
+
+{{/*
+Role rules for external-ip.sh, shared by the thornode and bifrost Roles. Takes
+(dict "root" $ "fullname" <the workload's fullname>). With global.externalIP set
+the script never reads or patches a Service, so no Service rule is granted.
+*/}}
+{{- define "thornode.externalIPRules" -}}
+{{- $root := .root -}}
+{{- if not $root.Values.global.externalIP }}
+# Read the service the pod is reached through and toggle its load balancer
+# annotation.
+- apiGroups: [""]
+  resources: ["services"]
+  resourceNames:
+    {{- if $root.Values.global.gateway.enabled }}
+    - {{ $root.Values.global.gateway.name | quote }}
+    {{- else }}
+    - {{ .fullname | quote }}
+    {{- end }}
+  verbs: ["get", "patch"]
+{{- end }}
+# Record the address in the external-ip ConfigMap.
+- apiGroups: [""]
+  resources: ["configmaps"]
+  resourceNames: [{{ printf "%s-external-ip" .fullname | quote }}]
+  verbs: ["get", "patch"]
+# create cannot be limited by name; it cannot overwrite an existing ConfigMap.
+- apiGroups: [""]
+  resources: ["configmaps"]
+  verbs: ["create"]
+{{- end -}}
+
+{{/*
 No-op busybox image
 */}}
 {{- define "thornode.noopBusybox" -}}

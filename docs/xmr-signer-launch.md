@@ -46,10 +46,11 @@ acceptance remain required.
    Debian signer image aliases `/var/run` to `/run`; mounting a read-only volume
    over `/run/secrets` prevents the container runtime from creating that mount.
    The signer and its `init-xmr-signer` container do not receive the pod's
-   ServiceAccount token. Neither calls the Kubernetes API, and an empty volume at
-   `/var/run/secrets/kubernetes.io/serviceaccount` stops Kubernetes from
-   injecting the token into them. Bifrost and its `init-external-ip` container
-   keep theirs.
+   ServiceAccount token. Neither calls the Kubernetes API. The bifrost pod sets
+   `automountServiceAccountToken: false`, and an empty volume at
+   `/var/run/secrets/kubernetes.io/serviceaccount` in both containers keeps a
+   token out even if automount is turned back on. Only `init-external-ip`
+   mounts the token, explicitly; the bifrost container has none.
 
 For the `thornode` chart, supply these values. With `thornode-stack`, put the
 `bifrost` section under `thornode`; `global` remains at the top level.

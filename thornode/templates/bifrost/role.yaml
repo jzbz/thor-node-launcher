@@ -1,26 +1,14 @@
 {{- if .Values.bifrost.serviceAccount.create -}}
+{{- $fullname := include "bifrost.fullname" . -}}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: {{ include "bifrost.fullname" . }}
+  name: {{ $fullname }}
   labels:
     {{- include "bifrost.labels" . | nindent 4 }}
+# Only init-external-ip carries the service account token (see
+# thornode.kubeApiAccessVolume in _helpers.tpl); the bifrost container has no
+# token at all. These rules are the least external-ip.sh needs.
 rules:
-  - apiGroups: [""]
-    resources: ["configmaps"]
-    verbs: ["create"]
-  - apiGroups: [""]
-    resources: ["configmaps"]
-    resourceNames:
-      - {{ include "bifrost.fullname" . }}-external-ip
-    verbs: ["get", "update", "patch"]
-  - apiGroups: [""]
-    resources: ["services"]
-    resourceNames:
-      {{- if .Values.global.gateway.enabled }}
-      - {{ .Values.global.gateway.name }}
-      {{- else }}
-      - {{ include "bifrost.fullname" . }}
-      {{- end }}
-    verbs: ["get", "patch"]
+  {{- include "thornode.externalIPRules" (dict "root" . "fullname" $fullname) | trim | nindent 2 }}
 {{- end -}}

@@ -7,6 +7,12 @@ metadata:
     {{- include "thornode.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.replicaCount }}
+  # Zero, because the launcher scripts (update, halt, backup, snapshot restore)
+  # address <name>-0 and the thornode Role grants version-check read access to
+  # the pods numbered from 0. The operator uses the live value, so do not edit
+  # it on the live CosmosFullNode.
+  ordinals:
+    start: 0
   serviceAccountName: {{ include "thornode.serviceAccountName" . }}
   # This is for both FullNode and Validator since a remote signer (e.g. horcrux)
   # is not yet supported for THORChain validators deployed with node-launcher.
@@ -57,6 +63,7 @@ spec:
         volumeMounts:
           - name: scripts
             mountPath: /scripts
+          {{- include "thornode.kubeApiAccessMount" . | nindent 10 }}
         {{- include "thornode.rootSecurityContext" . | nindent 8 }}
 
       - name: data-init
@@ -114,6 +121,8 @@ spec:
       - name: version-check
         {{- include "thornode.rootSecurityContext" . | nindent 8 }}
         {{- include "thornode.versionCheckEnv" . | nindent 8 }}
+        volumeMounts:
+          {{- include "thornode.kubeApiAccessMount" . | nindent 10 }}
         command:
           - /manager
           - versioncheck
@@ -141,6 +150,8 @@ spec:
         volumeMounts:
           - name: vol-chain-home
             mountPath: /home/operator/cosmos
+          # Keeps a token out even under a caller-managed account that automounts.
+          {{- include "thornode.noApiTokenMount" (dict) | nindent 10 }}
           - name: scripts
             mountPath: /kube-scripts/
           {{- if default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret }}
@@ -236,6 +247,8 @@ spec:
       - name: version-check-interval
         {{- include "thornode.rootSecurityContext" . | nindent 8 }}
         {{- include "thornode.versionCheckEnv" . | nindent 8 }}
+        volumeMounts:
+          {{- include "thornode.kubeApiAccessMount" . | nindent 10 }}
     volumes:
       - name: vol-chain-home
     {{- if and .Values.persistence.enabled (not .Values.persistence.hostPath) }}
@@ -252,6 +265,8 @@ spec:
         configMap:
           name: {{ include "thornode.fullname" . }}-scripts
           defaultMode: 0555
+      {{- include "thornode.kubeApiAccessVolume" . | nindent 6 }}
+      {{- include "thornode.noApiTokenVolume" (dict) | nindent 6 }}
       - name: configs
         configMap:
           name: {{ include "thornode.fullname" . }}-configs
@@ -289,6 +304,8 @@ spec:
         {{- . | nindent 8 }}
     {{- end }}
       serviceAccountName: {{ include "bifrost.serviceAccountName" . }}
+      # Only init-external-ip needs the API and mounts the token explicitly.
+      automountServiceAccountToken: false
       securityContext:
         {{- toYaml .Values.bifrost.podSecurityContext | nindent 8 }}
 
@@ -308,6 +325,7 @@ spec:
           volumeMounts:
             - name: scripts
               mountPath: /scripts
+            {{- include "thornode.kubeApiAccessMount" . | nindent 12 }}
         - name: init-keepalive
           image: busybox:{{ .Values.global.images.busybox.tag }}@sha256:{{ .Values.global.images.busybox.hash }}
           imagePullPolicy: IfNotPresent
@@ -487,6 +505,7 @@ spec:
           configMap:
             name: {{ include "bifrost.fullname" . }}-scripts
             defaultMode: 0555
+        {{- include "thornode.kubeApiAccessVolume" . | nindent 8 }}
         {{- if default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret }}
         - name: signer-seed-phrase
           secret:
