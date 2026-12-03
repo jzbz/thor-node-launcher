@@ -83,7 +83,7 @@ full-backup: ## Create volume snapshots and backups for both thornode and bifros
 restore-backup: ## Restore backup specific files from either thornode of bifrost service of a THORNode.
 	@./scripts/restore-backup.sh
 
-export-keyshare: ## Decrypt the keyshares of the vaults in VAULT=<pubkey>[,<pubkey>...] into a tmpfs directory (KEYSHARE_OUT, by default $XDG_RUNTIME_DIR or /dev/shm), for a keyshare recovery. Encrypt them with age yourself, see docs/Export-Keyshares.md.
+export-keyshare: ## Decrypt the keyshares of the vaults in VAULT=<pubkey>[,<pubkey>...] for a keyshare recovery: with AGE_RECIPIENT (required on macOS), encrypted with age as they arrive; without it, on Linux, into a tmpfs directory (KEYSHARE_OUT, by default $XDG_RUNTIME_DIR or /dev/shm), to encrypt with age yourself. See docs/Export-Keyshares.md.
 	@./scripts/export-keyshare.sh
 
 snapshot: ## Snapshot a volume for a specific THORNode service.
