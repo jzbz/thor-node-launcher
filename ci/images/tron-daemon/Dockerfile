@@ -21,10 +21,30 @@ RUN wget --progress=dot:giga -O - https://apt.corretto.aws/corretto.key |\
 COPY *.conf /root/
 COPY entrypoint.sh /usr/local/bin
 COPY version /version
+COPY tron-release.asc /root/tron-release.asc
 
 WORKDIR /root
 
+# java-tron release signing key (build@tron.network). The pinned fingerprint is
+# the signing subkey published in the java-tron README (primary key
+# 07B23298AEA4E006BD9A42DE785FB96D2C7C3CA5); it expires 2027-01-03, so refresh
+# tron-release.asc, and the pin if the subkey changed, when bumping to a
+# release signed after that. Verified with gpgv against a dearmored keyring
+# (no keybox/agent state between layers).
+ARG RELEASE_SIGNING_FINGERPRINT=1254F859D2B1BD9F66E7107DF859BCB44A28290B
+RUN gpg --batch --show-keys --with-colons tron-release.asc > keys.txt && \
+    [ "$(grep -c '^pub:' keys.txt)" = "1" ] && \
+    grep -q "^fpr:::::::::${RELEASE_SIGNING_FINGERPRINT}:$" keys.txt && \
+    gpg --batch --dearmor -o tron-release.gpg tron-release.asc && \
+    rm keys.txt
+
+ARG FULLNODE_SHA256=709423e8d14ccba391daeef7aa78bb5f41a1b69559cc867346beacbd6aae39c9
 RUN VERSION=$(sed 's/-.*//' /version) && \
-    wget --progress=dot:giga "https://github.com/tronprotocol/java-tron/releases/download/GreatVoyage-v${VERSION}/FullNode.jar"
+    BASE_URL="https://github.com/tronprotocol/java-tron/releases/download/GreatVoyage-v${VERSION}" && \
+    wget --progress=dot:giga "${BASE_URL}/FullNode.jar" && \
+    wget --progress=dot:giga "${BASE_URL}/FullNode.jar.sig" && \
+    echo "${FULLNODE_SHA256}  FullNode.jar" | sha256sum -c - && \
+    gpgv --keyring /root/tron-release.gpg FullNode.jar.sig FullNode.jar && \
+    rm FullNode.jar.sig
 
 CMD [ "entrypoint.sh" ]
