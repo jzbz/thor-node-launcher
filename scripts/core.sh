@@ -488,7 +488,7 @@ display_status() {
 # ci/images/pullkey), applies it as the $PULL_SECRET Secret and points thornode and bifrost at
 # it. Without a token for this node, it only makes sure no private image is needed before the
 # release is public.
-PULLKEY_IMAGE="registry.gitlab.com/thorchain/devops/node-launcher:pullkey-1.0.1"
+PULLKEY_IMAGE="registry.gitlab.com/thorchain/devops/node-launcher:pullkey-1.0.1@sha256:eb83fec981ae3a5661a9eca742fb45521bfc8e801f97078082fe4ccdbd248045"
 PULL_SECRET=thornode-private-pull
 # Image repositories (prefixes) that need a pull token: one release-pull project per net.
 PRIVATE_IMAGE_REPOS="registry.gitlab.com/thorchain/thornode-release-pull registry.gitlab.com/thorchain/thornode-private"
