@@ -32,7 +32,7 @@ replicaCount: 1
 
 image:
   name: ghcr.io/base/node
-  hash: f27e72d8988b3980e22e68603a44728b09e4aa37de6e162e62db94a48de1e275
+  hash: d5cfe569f4081ff465f7aaa3361f4de2d311bb4b7e8e073a1e01d89b4d0ba123
   tag: ""
 
 imagePullSecrets: []
