@@ -1,24 +1,7 @@
 #!/usr/bin/env bash
 
-source ./scripts/core.sh
-
-get_node_info_short
-get_node_service
-
-echo "=> Halting service $boldyellow$SERVICE$reset of a THORNode named $boldyellow$NAME$reset"
-echo
-confirm
-
-case $SERVICE in
-  midgard)
-    kubectl delete -n "$NAME" sts/midgard
-    ;;
-
-  midgard-timescaledb)
-    kubectl delete -n "$NAME" sts/midgard-timescaledb
-    ;;
-
-  *)
-    kubectl delete -n "$NAME" "deploy/$SERVICE"
-    ;;
-esac
+# `make halt` predates `make scale-down` and only knew how to delete a
+# Deployment, which does nothing for the pods cosmos-operator runs (thornode,
+# bifrost, gaia-daemon). Keep the familiar name and use the scale-down logic,
+# which stops every kind of workload in place; `make scale-up` brings it back.
+exec ./scripts/scale-down.sh

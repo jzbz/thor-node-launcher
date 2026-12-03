@@ -128,7 +128,7 @@ logs: ## Display logs for a selected THORNode service
 restart: ## Restart a selected THORNode service
 	@./scripts/restart.sh
 
-halt: ## Halt a selected THORNode service
+halt: ## Halt a selected THORNode service, or all (same as scale-down; scale-up resumes it)
 	@./scripts/halt.sh
 
 scale-down: ## Scale down a service (SERVICE=thornode|bifrost|gaia-daemon|...|all)

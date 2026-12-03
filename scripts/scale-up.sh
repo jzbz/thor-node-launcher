@@ -6,7 +6,7 @@ get_node_info_short
 
 if [[ -z $SERVICE ]]; then
   echo "=> Select service to scale up (or 'all')"
-  menu thornode thornode bifrost all gateway midgard gaia-daemon ethereum-daemon bitcoin-daemon litecoin-daemon bitcoin-cash-daemon dogecoin-daemon avalanche-daemon binance-smart-daemon base-daemon xrp-daemon tron-daemon cardano-daemon zcash-daemon monero-daemon
+  menu thornode thornode bifrost all gateway midgard midgard-timescaledb gaia-daemon ethereum-daemon bitcoin-daemon litecoin-daemon bitcoin-cash-daemon dogecoin-daemon avalanche-daemon binance-smart-daemon base-daemon xrp-daemon tron-daemon cardano-daemon zcash-daemon monero-daemon
   SERVICE=$MENU_SELECTED
   echo
 fi
@@ -76,5 +76,8 @@ if [[ -z $SERVICE ]]; then
   die "Service '$_input' not found in namespace '$NAME'"
 fi
 
+# Name the target before asking: SERVICE may come from the environment, and
+# resolve_service may have expanded an alias.
+echo "=> Scaling up ${boldyellow}${SERVICE}${reset} of a THORNode named ${boldyellow}${NAME}${reset}"
 confirm
 scale_up_one "$SERVICE"
