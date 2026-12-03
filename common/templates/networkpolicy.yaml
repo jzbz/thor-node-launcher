@@ -11,7 +11,8 @@ spec:
   policyTypes:
     - Egress
 ---
-# Block all outbound connections to cluster-internal addresses.
+# Block all outbound connections to cluster-internal, link-local/metadata,
+# and CGNAT addresses.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -23,16 +24,34 @@ spec:
   policyTypes:
     - Egress
   egress:
-    - to: # Allow connection to all IPs except the private ranges
+    - to: # Allow connection to all IPs except RFC1918, IMDS/link-local, and CGNAT ranges
         - ipBlock:
             cidr: 0.0.0.0/0
             except:
               - 10.0.0.0/8
               - 172.16.0.0/12
               - 192.168.0.0/16
+              - 169.254.0.0/16
+              - 100.64.0.0/10
     - to: # Still allow access to dns
       ports:
         - protocol: UDP
+          port: 53
+    - to: # TCP DNS (large responses/DNSSEC), cluster DNS and configured resolver CIDRs only
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+        {{- range ((.Values.networkPolicy | default dict).dnsTcpCidrs) }}
+        {{- if . }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+        {{- end }}
+      ports:
+        - protocol: TCP
           port: 53
     - to: # Still allow access to istio
         - namespaceSelector:

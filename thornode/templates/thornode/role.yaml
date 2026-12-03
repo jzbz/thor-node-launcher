@@ -7,8 +7,22 @@ metadata:
     {{- include "thornode.labels" . | nindent 4 }}
 rules:
   - apiGroups: [""]
-    resources: ["services", "configmaps"]
-    verbs: ["get", "watch", "list", "create", "update", "patch"]
+    resources: ["configmaps"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames:
+      - {{ include "thornode.fullname" . }}-external-ip
+    verbs: ["get", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["services"]
+    resourceNames:
+      {{- if .Values.global.gateway.enabled }}
+      - {{ .Values.global.gateway.name }}
+      {{- else }}
+      - {{ include "thornode.fullname" . }}
+      {{- end }}
+    verbs: ["get", "patch"]
   - apiGroups: [""]
     resources: ["namespaces", "pods"]
     verbs: ["get", "list"]

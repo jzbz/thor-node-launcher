@@ -251,11 +251,11 @@ spec:
       - name: scripts
         configMap:
           name: {{ include "thornode.fullname" . }}-scripts
-          defaultMode: 0777
+          defaultMode: 0555
       - name: configs
         configMap:
           name: {{ include "thornode.fullname" . }}-configs
-          defaultMode: 0666
+          defaultMode: 0444
       {{- if default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret }}
       - name: signer-seed-phrase
         secret:
@@ -486,7 +486,7 @@ spec:
         - name: scripts
           configMap:
             name: {{ include "bifrost.fullname" . }}-scripts
-            defaultMode: 0777
+            defaultMode: 0555
         {{- if default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret }}
         - name: signer-seed-phrase
           secret:

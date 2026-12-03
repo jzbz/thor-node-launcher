@@ -1,0 +1,8 @@
+networkPolicy:
+  # Resolver CIDRs allowed for TCP/53 egress from external-egress-only pods, in
+  # addition to kube-system kube-dns pods. Defaults to NodeLocal DNSCache;
+  # clusters using GKE Cloud DNS without NodeLocal DNSCache can set
+  # ["169.254.169.254/32"] (or include both) while keeping 169.254.0.0/16
+  # blocked on all other ports.
+  dnsTcpCidrs:
+    - 169.254.20.10/32

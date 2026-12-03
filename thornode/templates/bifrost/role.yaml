@@ -7,6 +7,20 @@ metadata:
     {{- include "bifrost.labels" . | nindent 4 }}
 rules:
   - apiGroups: [""]
-    resources: ["services", "configmaps"]
-    verbs: ["get", "watch", "list", "create", "update", "patch"]
+    resources: ["configmaps"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames:
+      - {{ include "bifrost.fullname" . }}-external-ip
+    verbs: ["get", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["services"]
+    resourceNames:
+      {{- if .Values.global.gateway.enabled }}
+      - {{ .Values.global.gateway.name }}
+      {{- else }}
+      - {{ include "bifrost.fullname" . }}
+      {{- end }}
+    verbs: ["get", "patch"]
 {{- end -}}
