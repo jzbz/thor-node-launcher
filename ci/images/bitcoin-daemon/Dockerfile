@@ -1,10 +1,10 @@
-FROM debian:11-slim AS installer
+FROM debian:12-slim AS installer
 
 # install dependencies
 RUN apt-get update && \
   apt-get -y install --no-install-recommends \
   ca-certificates=20* \
-  git=1:2.30.* \
+  git=1:2.39.* \
   gnupg=2.2.* \
   wget=1.21* \
   jq=1.6*
@@ -31,7 +31,7 @@ RUN VERSION="$(sed 's/-.*//' /version)" && \
   mkdir bitcoin && \
   tar xzvf "bitcoin-${VERSION}-x86_64-linux-gnu.tar.gz" --strip-components=1 -C bitcoin
 
-FROM debian:11-slim
+FROM debian:12-slim
 
 COPY --from=installer /work/bitcoin/bin/* /usr/local/bin/
 COPY --from=installer /work/bitcoin/share/* /usr/local/share/
