@@ -140,11 +140,19 @@ for a in "$@"; do
 done
 exit 1
 EOF
+# Mock thornode: "keys show" with the file keyring, which reads the password from stdin.
 cat >"$ROOT/tools/thornode" <<'EOF'
 #!/bin/sh
+read -r pw || pw=
 cat >/dev/null
+if [ "$pw" != pw ]; then
+  echo "Error: aes decrypt: incorrect passphrase" >&2
+  exit 1
+fi
 echo thor1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7nd4xy
 EOF
+# The chart's tmpfs password mount, as SIGNER_PASSWD_FILE points at it (no trailing newline).
+printf pw >"$ROOT/signer-password"
 printf '#!/bin/sh\necho Darwin\n' >"$ROOT/tools/uname"
 printf '#!/bin/sh\nexit 0\n' >"$ROOT/tools/tput"
 # an age that fails mid-stream: the trial encryption (no -o) works, an export (-o) reads part of
@@ -220,6 +228,9 @@ ln -s "$ROOT/tools/mkfifo-fails" "$NOFIFO/mkfifo"
 # The settings of the next run.
 reset_env() {
   ANSWER=y VAULT=$PK1,$PK2 AREC=$REC XDG='' KOUT='' TRUNC='' FAILS='' STALL='' PATHBIN=$BIN BG='' GROUP=''
+  # how bifrost holds the keyring password: SIGNER_PASSWD=pw (env), or only SIGNER_PASSWD_FILE
+  # pointing at the mounted file (file) or at no file (nofile)
+  PWMODE='env'
 }
 # Run the script as case $1, with only the environment above. Sets RC (or PID, in the
 # background), OUT, LOG (the kubectl argv) and H (its HOME).
@@ -232,9 +243,14 @@ run() {
   mkdir -p "$H"
   : >"$LOG"
   printf '%s\n' "$ANSWER" >"$ROOT/answer-$CASE"
+  case $PWMODE in
+    file) PWVAR=SIGNER_PASSWD_FILE=$ROOT/signer-password ;;
+    nofile) PWVAR=SIGNER_PASSWD_FILE=$ROOT/no-such-password ;;
+    *) PWVAR=SIGNER_PASSWD=pw ;;
+  esac
   set -- env -i PATH="$PATHBIN" HOME="$H" TMPDIR="$ROOT/tmp" KS_FIX="$ROOT/fix" KS_LOG="$LOG" \
     KS_TRUNC="$TRUNC" KS_FAIL="$FAILS" KS_STALL="$STALL" KS_STALLED="$STALLED" \
-    SIGNER_PASSWD=pw SIGNER_NAME=thorchain NAME=thornode NET=mainnet VAULT="$VAULT" AGE_RECIPIENT="$AREC"
+    "$PWVAR" SIGNER_NAME=thorchain NAME=thornode NET=mainnet VAULT="$VAULT" AGE_RECIPIENT="$AREC"
   [[ -z $XDG ]] || set -- "$@" XDG_RUNTIME_DIR="$XDG"
   [[ -z $KOUT ]] || set -- "$@" KEYSHARE_OUT="$KOUT"
   set -- "$@" ./scripts/export-keyshare.sh
@@ -386,6 +402,18 @@ elif [[ $MODE == macos ]]; then
   ok "happy: the listing shows the .age names" 'grep -q "${PK1: -6}-$NODE6.age" "$OUT"'
   ok "happy: says to send the .age files" 'grep -q "Send the THORChain team the .age files" "$OUT"'
   ok "happy: no tmpfs or missing-tool error" '! grep -q -i -e "not found" -e "tmpfs" -e "illegal option" "$OUT"'
+
+  # bifrost with only the chart's password file, no SIGNER_PASSWD in its environment
+  reset_env
+  PWMODE='file'
+  run pwfile
+  streamed_both pwfile
+
+  reset_env
+  PWMODE='nofile'
+  run nopwfile
+  ok "unreadable SIGNER_PASSWD_FILE: run fails before any export, and says why" '[[ $RC -eq 1 && $(dirs) -eq 0 ]] && grep -q "unreadable or empty" "$OUT"'
+  clean_after nopwfile
 
   reset_env
   TRUNC=$PK1

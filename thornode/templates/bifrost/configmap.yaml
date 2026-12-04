@@ -8,6 +8,10 @@ data:
     {{- $script := include "thornode.keyringInitScript" . | nindent 4 }}
     {{- regexReplaceAll "(?m)^ +$" $script "" }}
 
+  signer-entrypoint.sh: |
+    {{- $entrypoint := include "thornode.signerEntrypointScript" . | nindent 4 }}
+    {{- regexReplaceAll "(?m)^ +$" $entrypoint "" }}
+
   external-ip.sh: |
     #!/bin/bash
     # ./external-ip.sh <host_network> <service_name> <config_map>

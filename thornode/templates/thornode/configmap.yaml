@@ -177,8 +177,13 @@ data:
     fi
     exit 2
 
+  signer-entrypoint.sh: |
+    {{- $entrypoint := include "thornode.signerEntrypointScript" . | nindent 4 }}
+    {{- regexReplaceAll "(?m)^ +$" $entrypoint "" }}
+
   set-node-keys.sh: |
     #!/bin/sh
+    {{- include "thornode.signerPasswdResolve" . | nindent 4 }}
 
     NODE_PUB_KEY=$(echo "$SIGNER_PASSWD" | thornode keys show thorchain --pubkey --keyring-backend file | thornode pubkey)
     # The seed phrase is a file mount, not an env var; `thornode ed25519` only
@@ -189,37 +194,44 @@ data:
 
   set-ip-address.sh: |
     #!/bin/sh
+    {{- include "thornode.signerPasswdResolve" . | nindent 4 }}
 
     NODE_IP_ADDRESS=${1:-$(curl -s https://whatismyip.akamai.com)}
     exec /kube-scripts/broadcast.sh set-ip-address -- "$NODE_IP_ADDRESS"
 
   set-version.sh: |
     #!/bin/sh
+    {{- include "thornode.signerPasswdResolve" . | nindent 4 }}
 
     exec /kube-scripts/broadcast.sh set-version
 
   pause.sh: |
     #!/bin/sh
+    {{- include "thornode.signerPasswdResolve" . | nindent 4 }}
 
     exec /kube-scripts/broadcast.sh pause-chain
 
   resume.sh: |
     #!/bin/sh
+    {{- include "thornode.signerPasswdResolve" . | nindent 4 }}
 
     exec /kube-scripts/broadcast.sh resume-chain
 
   relay.sh: |
     #!/bin/sh
+    {{- include "thornode.signerPasswdResolve" . | nindent 4 }}
 
     printf "%s\n%s\n%s\n" "$SIGNER_NAME" "$SIGNER_PASSWD" "$SIGNER_PASSWD" | thornode query thorchain discord-relay "$1" "$2" --node "tcp://localhost:$THORNODE_SERVICE_PORT_RPC"
 
   mimir.sh: |
     #!/bin/sh
+    {{- include "thornode.signerPasswdResolve" . | nindent 4 }}
 
     exec /kube-scripts/broadcast.sh mimir -- "$1" "$2"
 
   upgrade-vote.sh: |
     #!/bin/sh
+    {{- include "thornode.signerPasswdResolve" . | nindent 4 }}
 
     if [ -z "$1" ] || [ -z "$2" ]; then
       echo "Usage: upgrade-vote.sh <proposal-name> <yes|no>"
@@ -242,16 +254,19 @@ data:
 
   ban.sh: |
     #!/bin/sh
+    {{- include "thornode.signerPasswdResolve" . | nindent 4 }}
 
     exec /kube-scripts/broadcast.sh ban -- "$1"
 
   observe-tx-outs.sh: |
     #!/bin/sh
+    {{- include "thornode.signerPasswdResolve" . | nindent 4 }}
 
     exec /kube-scripts/broadcast.sh observe-tx-outs --thornode-api https://gateway.liquify.com/chain/thorchain_api --txids "$1"
 
   observe-tx-ins.sh: |
     #!/bin/sh
+    {{- include "thornode.signerPasswdResolve" . | nindent 4 }}
 
     exec /kube-scripts/broadcast.sh observe-tx-ins --thornode-api https://gateway.liquify.com/chain/thorchain_api --txids "$1"
 

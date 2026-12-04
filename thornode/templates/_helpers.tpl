@@ -246,7 +246,8 @@ an existing key and skip generation.
 set -euo pipefail
 
 : "${SIGNER_NAME:?SIGNER_NAME must be set}"
-: "${SIGNER_PASSWD:?SIGNER_PASSWD must be set}"
+{{ include "thornode.signerPasswdResolve" . }}
+: "${SIGNER_PASSWD:?SIGNER_PASSWD must be set (SIGNER_PASSWD_FILE unreadable?)}"
 : "${SIGNER_SEED_PHRASE_FILE:?SIGNER_SEED_PHRASE_FILE must be set}"
 
 die() {
@@ -356,6 +357,71 @@ printf '%s\n' "$seed" | thornode ed25519 >/dev/null
 actual=$(echo "$SIGNER_PASSWD" | thornode keys show "$SIGNER_NAME" -a --keyring-backend file)
 [ "$actual" = "$expected" ] || die "created keyring address $actual does not match seed phrase address $expected"
 echo "keyring-init: created '$SIGNER_NAME' keyring ($actual)"
+{{- end -}}
+
+{{/*
+Keyring password handling.
+
+The chart no longer injects SIGNER_PASSWD as a container env var: containerd
+writes every env var into the container's OCI config on the worker node's disk,
+next to the keyring the password protects. Instead the thornode-password secret
+is mounted as a tmpfs file and SIGNER_PASSWD_FILE points at it. The snippet
+below reads the file into SIGNER_PASSWD inside the process that needs it.
+
+The image entrypoints (/scripts/validator.sh, /scripts/bifrost.sh, ...) still
+require SIGNER_PASSWD in their environment, so the containers start through
+signer-entrypoint.sh, a chart-owned wrapper that resolves the password and
+execs the image script. This is a stopgap: once the thornode image resolves
+SIGNER_PASSWD_FILE itself (as it does for SIGNER_SEED_PHRASE_FILE), drop the
+wrapper and point the commands back at the image scripts.
+
+The plain-text signer.password value is kept as the fallback for setups
+without a password secret (mocknet/development); it is injected as before.
+*/}}
+{{- define "thornode.signerPasswdResolve" -}}
+if [ -z "${SIGNER_PASSWD:-}" ] && [ -n "${SIGNER_PASSWD_FILE:-}" ] && [ -r "$SIGNER_PASSWD_FILE" ]; then
+  SIGNER_PASSWD=$(cat "$SIGNER_PASSWD_FILE")
+  export SIGNER_PASSWD
+fi
+if [ -n "${SIGNER_PASSWD_FILE:-}" ] && [ -z "${SIGNER_PASSWD:-}" ]; then
+  echo "SIGNER_PASSWD_FILE is set but $SIGNER_PASSWD_FILE is unreadable or empty" >&2
+  exit 1
+fi
+{{- end -}}
+
+{{- define "thornode.signerEntrypointScript" -}}
+#!/bin/sh
+# Resolve SIGNER_PASSWD from the tmpfs secret mount, then exec the image
+# entrypoint given as arguments. See the keyring password notes in _helpers.tpl.
+{{ include "thornode.signerPasswdResolve" . }}
+exec "$@"
+{{- end -}}
+
+{{- define "thornode.signerPasswdEnv" -}}
+{{- if default .Values.signer.passwordSecret .Values.global.passwordSecret -}}
+- name: SIGNER_PASSWD_FILE
+  value: /run/secrets/signer-password
+{{- else -}}
+- name: SIGNER_PASSWD
+  value: {{ .Values.signer.password }}
+{{- end -}}
+{{- end -}}
+
+{{- define "thornode.signerPasswdMount" -}}
+- name: signer-password
+  mountPath: /run/secrets/signer-password
+  subPath: signer-password
+  readOnly: true
+{{- end -}}
+
+{{- define "thornode.signerPasswdVolume" -}}
+- name: signer-password
+  secret:
+    secretName: {{ default .Values.signer.passwordSecret .Values.global.passwordSecret }}
+    defaultMode: 0400
+    items:
+      - key: password
+        path: signer-password
 {{- end -}}
 
 {{/*

@@ -10,7 +10,7 @@ case $SERVICE in
     kubectl exec -it -n "$NAME" sts/"$SERVICE" -- sh
     ;;
   thornode | bifrost)
-    kubectl exec -it -n "$NAME" $SERVICE-0 -- sh
+    kubectl exec -it -n "$NAME" $SERVICE-0 -- sh -c "$SIGNER_PASSWD_PRELUDE" sh sh
     ;;
   *)
     kubectl exec -it -n "$NAME" deploy/"$SERVICE" -- sh

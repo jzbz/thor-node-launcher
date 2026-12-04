@@ -13,6 +13,10 @@ signer:
   name: thorchain
   password: password
   mnemonicSecret: ""
+  # Secret holding the keyring password (key "password"). It is mounted as a
+  # tmpfs file at /run/secrets/signer-password and read in-process by the
+  # containers, never injected as an env var; see the keyring password notes in
+  # templates/_helpers.tpl. Without a secret, `password` above is used as before.
   passwordSecret: ""
   # Image for the keyring-init containers; defaults to the newest entry of
   # `versions`.

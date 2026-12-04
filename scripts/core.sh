@@ -416,8 +416,15 @@ display_password() {
   kubectl get -n "$NAME" secrets/thornode-password --template="{{.data.password}}" | base64 --decode
 }
 
+# Commands run inside the node/bifrost containers expect SIGNER_PASSWD in their
+# environment. The chart mounts the password as a tmpfs file instead of an env
+# var (see thornode/templates/_helpers.tpl), so resolve it in-process inside
+# the container before running the requested command.
+# shellcheck disable=SC2016
+SIGNER_PASSWD_PRELUDE='if [ -z "$SIGNER_PASSWD" ] && [ -n "$SIGNER_PASSWD_FILE" ] && [ -r "$SIGNER_PASSWD_FILE" ]; then SIGNER_PASSWD=$(cat "$SIGNER_PASSWD_FILE"); export SIGNER_PASSWD; fi; if [ -n "$SIGNER_PASSWD_FILE" ] && [ -z "$SIGNER_PASSWD" ]; then echo "SIGNER_PASSWD_FILE is set but $SIGNER_PASSWD_FILE is unreadable or empty" >&2; exit 1; fi; exec "$@"'
+
 thornode_exec() {
-  kubectl exec -it -n "$NAME" -c node thornode-0 -- "$@"
+  kubectl exec -it -n "$NAME" -c node thornode-0 -- sh -c "$SIGNER_PASSWD_PRELUDE" sh "$@"
 }
 
 # Run an in-pod transaction script, which signs through broadcast.sh and exits
@@ -434,7 +441,7 @@ thornode_tx() {
 }
 
 bifrost_exec() {
-  kubectl exec -it -n "$NAME" -c bifrost bifrost-0 -- "$@"
+  kubectl exec -it -n "$NAME" -c bifrost bifrost-0 -- sh -c "$SIGNER_PASSWD_PRELUDE" sh "$@"
 }
 
 display_status() {
@@ -452,7 +459,7 @@ display_status() {
   initialized=$(kubectl get pod -n "$NAME" -l app.kubernetes.io/name=$APP -o 'jsonpath={..status.conditions[?(@.type=="Initialized")].status}')
   if [ "$initialized" = "True" ]; then
     local output
-    output=$(kubectl exec -it -n "$NAME" $POD-0 -c $CONTAINER -- /scripts/node-status.sh | tee /dev/tty)
+    output=$(kubectl exec -it -n "$NAME" $POD-0 -c $CONTAINER -- sh -c "$SIGNER_PASSWD_PRELUDE" sh /scripts/node-status.sh | tee /dev/tty)
     NODE_ADDRESS=$(awk '$1 ~ /ADDRESS/ {match($2, /[a-z0-9]+/); print substr($2, RSTART, RLENGTH)}' <<<"$output")
 
     if grep -E "^STATUS\s+Active" <<<"$output" >/dev/null; then

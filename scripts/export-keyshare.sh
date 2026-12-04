@@ -157,10 +157,11 @@ stream_export() {
 
 # shellcheck disable=SC2016 # expanded in the pod, so the password stays there
 SHOW_ADDRESS='echo "$SIGNER_PASSWD" | thornode keys show "$SIGNER_NAME" -a --keyring-backend file'
-ADDRESS=$(bifrost_run sh -c "$SHOW_ADDRESS" 2>/dev/null)
+# The prelude (core.sh) loads SIGNER_PASSWD from the chart's SIGNER_PASSWD_FILE mount, in the pod.
+ADDRESS=$(bifrost_run sh -c "$SIGNER_PASSWD_PRELUDE" sh sh -c "$SHOW_ADDRESS" 2>/dev/null)
 if [[ ! $ADDRESS =~ ^[a-z]+1[a-z0-9]{38,}$ ]]; then
   # again for the error alone: its last line that is not usage text or the kubectl exit status
-  REASON=$(bifrost_run sh -c "$SHOW_ADDRESS" 2>&1 >/dev/null | grep -v -E '^(Usage:|Flags:|Global Flags:| |$)|command terminated with exit code' | tail -n 1)
+  REASON=$(bifrost_run sh -c "$SIGNER_PASSWD_PRELUDE" sh sh -c "$SHOW_ADDRESS" 2>&1 >/dev/null | grep -v -E '^(Usage:|Flags:|Global Flags:| |$)|command terminated with exit code' | tail -n 1)
   die "Cannot read the node address from bifrost: ${REASON:-no error output}"
 fi
 NODE_SUFFIX=${ADDRESS: -6}

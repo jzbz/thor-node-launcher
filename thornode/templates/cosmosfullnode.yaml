@@ -86,15 +86,7 @@ spec:
             value: /home/operator/cosmos
           - name: SIGNER_NAME
             value: {{ .Values.signer.name }}
-          - name: SIGNER_PASSWD
-            {{- if default .Values.signer.passwordSecret .Values.global.passwordSecret }}
-            valueFrom:
-              secretKeyRef:
-                name: {{ default .Values.signer.passwordSecret .Values.global.passwordSecret }}
-                key: password
-            {{- else}}
-            value: {{ .Values.signer.password }}
-            {{- end }}
+          {{- include "thornode.signerPasswdEnv" . | nindent 10 }}
           - name: SIGNER_SEED_PHRASE_FILE
             value: /run/secrets/signer-seed-phrase
           - name: SIGNER_SEED_PHRASE_MISMATCH
@@ -108,6 +100,9 @@ spec:
             mountPath: /run/secrets/signer-seed-phrase
             subPath: signer-seed-phrase
             readOnly: true
+          {{- if default .Values.signer.passwordSecret .Values.global.passwordSecret }}
+          {{- include "thornode.signerPasswdMount" . | nindent 10 }}
+          {{- end }}
       {{- end }}
 
       # Disable cosmos-operator config-overlay feature for now.
@@ -145,7 +140,10 @@ spec:
       - name: node
         {{- include "thornode.rootSecurityContext" . | nindent 8 }}
         imagePullPolicy: IfNotPresent
+        # signer-entrypoint.sh resolves SIGNER_PASSWD from the tmpfs mount, then
+        # execs the image entrypoint. See the keyring password notes in _helpers.tpl.
         command:
+          - /kube-scripts/signer-entrypoint.sh
           - /scripts/{{ .Values.type }}.sh
         volumeMounts:
           - name: vol-chain-home
@@ -159,6 +157,9 @@ spec:
             mountPath: /run/secrets/signer-seed-phrase
             subPath: signer-seed-phrase
             readOnly: true
+          {{- end }}
+          {{- if default .Values.signer.passwordSecret .Values.global.passwordSecret }}
+          {{- include "thornode.signerPasswdMount" . | nindent 10 }}
           {{- end }}
         env:
           - name: HOME
@@ -186,15 +187,7 @@ spec:
             value: /home/operator/cosmos/.thornode
           - name: SIGNER_NAME
             value: {{ .Values.signer.name }}
-          - name: SIGNER_PASSWD
-            {{- if default .Values.signer.passwordSecret .Values.global.passwordSecret }}
-            valueFrom:
-              secretKeyRef:
-                name: {{ default .Values.signer.passwordSecret .Values.global.passwordSecret }}
-                key: password
-            {{- else}}
-            value: {{ .Values.signer.password }}
-            {{- end }}
+          {{- include "thornode.signerPasswdEnv" . | nindent 10 }}
           - name: CHAIN_ID
             value: {{ include "thornode.chainID" . }}
           - name: THOR_AUTO_STATE_SYNC_ENABLED
@@ -280,6 +273,9 @@ spec:
             - key: mnemonic
               path: signer-seed-phrase
       {{- end }}
+      {{- if default .Values.signer.passwordSecret .Values.global.passwordSecret }}
+      {{- include "thornode.signerPasswdVolume" . | nindent 6 }}
+      {{- end }}
     {{- with .Values.nodeSelector }}
     nodeSelector:
       {{- toYaml . | nindent 6 }}
@@ -352,15 +348,7 @@ spec:
               value: /root
             - name: SIGNER_NAME
               value: {{ .Values.signer.name }}
-            - name: SIGNER_PASSWD
-              {{- if default .Values.signer.passwordSecret .Values.global.passwordSecret }}
-              valueFrom:
-                secretKeyRef:
-                  name: {{ default .Values.signer.passwordSecret .Values.global.passwordSecret }}
-                  key: password
-              {{- else}}
-              value: {{ .Values.signer.password }}
-              {{- end }}
+            {{- include "thornode.signerPasswdEnv" . | nindent 12 }}
             - name: SIGNER_SEED_PHRASE_FILE
               value: /run/secrets/signer-seed-phrase
             - name: SIGNER_SEED_PHRASE_MISMATCH
@@ -375,6 +363,9 @@ spec:
               mountPath: /run/secrets/signer-seed-phrase
               subPath: signer-seed-phrase
               readOnly: true
+            {{- if default .Values.signer.passwordSecret .Values.global.passwordSecret }}
+            {{- include "thornode.signerPasswdMount" . | nindent 12 }}
+            {{- end }}
         {{- end }}
         - name: init-thorchain
           image: busybox:{{ .Values.global.images.busybox.tag }}@sha256:{{ .Values.global.images.busybox.hash }}
@@ -388,7 +379,7 @@ spec:
           securityContext:
             {{- toYaml .Values.bifrost.securityContext | nindent 12 }}
           imagePullPolicy: IfNotPresent
-          command: ["/scripts/bifrost.sh"]
+          command: ["/kube-scripts/signer-entrypoint.sh", "/scripts/bifrost.sh"]
           {{- if .Values.bifrost.debug }}
           args: ["bifrost", "-l", "debug"]
           {{- else }}
@@ -404,11 +395,16 @@ spec:
             - mountPath: /etc/bifrost
               name: data
               subPath: etc
+            - name: scripts
+              mountPath: /kube-scripts/
             {{- if default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret }}
             - name: signer-seed-phrase
               mountPath: /run/secrets/signer-seed-phrase
               subPath: signer-seed-phrase
               readOnly: true
+            {{- end }}
+            {{- if default .Values.signer.passwordSecret .Values.global.passwordSecret }}
+            {{- include "thornode.signerPasswdMount" . | nindent 12 }}
             {{- end }}
           env:
             - name: EXTERNAL_IP
@@ -431,15 +427,7 @@ spec:
               value: {{ default "" (default .Values.bifrost.peer .Values.global.peer) | quote }}
             - name: SIGNER_NAME
               value: {{ .Values.signer.name }}
-            - name: SIGNER_PASSWD
-              {{- if default .Values.signer.passwordSecret .Values.global.passwordSecret }}
-              valueFrom:
-                secretKeyRef:
-                  name: {{ default .Values.signer.passwordSecret .Values.global.passwordSecret }}
-                  key: password
-              {{- else}}
-              value: {{ .Values.signer.password }}
-              {{- end }}
+            {{- include "thornode.signerPasswdEnv" . | nindent 12 }}
             {{- if default .Values.signer.mnemonicSecret .Values.global.mnemonicSecret }}
             - name: SIGNER_SEED_PHRASE_FILE
               value: /run/secrets/signer-seed-phrase
@@ -514,6 +502,9 @@ spec:
             items:
               - key: mnemonic
                 path: signer-seed-phrase
+        {{- end }}
+        {{- if default .Values.signer.passwordSecret .Values.global.passwordSecret }}
+        {{- include "thornode.signerPasswdVolume" . | nindent 8 }}
         {{- end }}
       {{- with .Values.bifrost.nodeSelector }}
       nodeSelector:

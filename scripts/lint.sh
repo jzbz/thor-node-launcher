@@ -146,6 +146,64 @@ check_service_account_token() {
 
 check_service_account_token
 
+# The keyring password must reach the containers as a tmpfs file mount, never as
+# an env var (see thornode/templates/_helpers.tpl). Render the thornode pod spec
+# as a validator and as a fullnode and assert the wiring is intact.
+check_signer_password() {
+  local TYPE="$1"
+  local RENDERED FILE_ENVS MOUNTS VOLUMES ENTRYPOINTS WRAPPED
+  RENDERED=$(helm template --values thornode-stack/mainnet.yaml \
+    --set "global.net=mainnet" \
+    --set "global.mnemonicSecret=thornode-mnemonic" \
+    --set "global.passwordSecret=thornode-password" \
+    --set "thornode.type=$TYPE" \
+    --show-only charts/thornode/templates/cosmosfullnode.yaml thornode-stack/)
+  if grep -qE '^[[:space:]]*- name: SIGNER_PASSWD$' <<<"$RENDERED"; then
+    echo "[ERR] thornode ($TYPE): SIGNER_PASSWD is injected as an env var; it must be the file mount"
+    exit 1
+  fi
+  FILE_ENVS=$(grep -cE '^[[:space:]]*- name: SIGNER_PASSWD_FILE$' <<<"$RENDERED" || true)
+  MOUNTS=$(grep -c 'mountPath: /run/secrets/signer-password' <<<"$RENDERED" || true)
+  VOLUMES=$(grep -c 'secretName: thornode-password' <<<"$RENDERED" || true)
+  ENTRYPOINTS=$(grep -cE '/scripts/(validator|fullnode|bifrost)\.sh' <<<"$RENDERED" || true)
+  # every image entrypoint must be preceded by (or share the line with) the wrapper
+  WRAPPED=$(awk '/\/scripts\/(validator|fullnode|bifrost)\.sh/ { if ($0 ~ /signer-entrypoint/ || prev ~ /signer-entrypoint/) n++ } { prev = $0 } END { print n + 0 }' <<<"$RENDERED")
+  if [[ $FILE_ENVS -lt 1 ]] || [[ $FILE_ENVS -ne $MOUNTS ]] || [[ $VOLUMES -lt 1 ]] || [[ $ENTRYPOINTS -lt 1 ]] || [[ $WRAPPED -ne $ENTRYPOINTS ]]; then
+    echo "[ERR] thornode ($TYPE): keyring password wiring is broken (SIGNER_PASSWD_FILE=$FILE_ENVS mounts=$MOUNTS volumes=$VOLUMES entrypoints=$ENTRYPOINTS wrapped=$WRAPPED)"
+    exit 1
+  fi
+}
+
+# Without a password secret (mocknet/development) the plain-text value is
+# injected as before: SIGNER_PASSWD as an env var and no file mount. And both
+# pods must ship the wrapper their commands point at.
+check_signer_password_fallback() {
+  local RENDERED WRAPPERS
+  RENDERED=$(helm template --values thornode-stack/mainnet.yaml \
+    --set "global.net=mainnet" \
+    --set "global.mnemonicSecret=thornode-mnemonic" \
+    --set "global.passwordSecret=" \
+    --show-only charts/thornode/templates/cosmosfullnode.yaml thornode-stack/)
+  if ! grep -qE '^[[:space:]]*- name: SIGNER_PASSWD$' <<<"$RENDERED" || grep -q 'signer-password' <<<"$RENDERED"; then
+    echo "[ERR] thornode: without a password secret SIGNER_PASSWD must be injected as an env var and no file mounted"
+    exit 1
+  fi
+  WRAPPERS=$(helm template --values thornode-stack/mainnet.yaml \
+    --set "global.net=mainnet" \
+    --show-only charts/thornode/templates/thornode/configmap.yaml \
+    --show-only charts/thornode/templates/bifrost/configmap.yaml thornode-stack/ |
+    grep -c '^  signer-entrypoint.sh: |' || true)
+  if [[ $WRAPPERS -ne 2 ]]; then
+    echo "[ERR] thornode: expected signer-entrypoint.sh in both the thornode and bifrost scripts ConfigMaps, found $WRAPPERS"
+    exit 1
+  fi
+}
+
+for TYPE in validator fullnode; do
+  check_signer_password "$TYPE"
+done
+check_signer_password_fallback
+
 ./scripts/trunk check --no-fix --upstream origin/master
 ./scripts/trunk daemon shutdown 2>/dev/null || true
 
