@@ -4,12 +4,13 @@ WORKDIR /work
 
 RUN apt-get update \
   && apt-get -y install --no-install-recommends \
-  ca-certificates=20250419 \
-  gnupg=2.4.7-21+deb13u1 \
+  'ca-certificates=20250419*' \
+  'gnupg=2.4.7-21+deb13u*' \
   wget=1.25.0-2 \
-  jq=1.7.1-6+deb13u1
+  'jq=1.7.1-6+deb13u*' \
+  'libatomic1=14.2.0-19*'
 
-ENV BITCOIN_SHA256=6125d1cbecc1db476f2b6b7b91da5acde92d2311b8e738124e3db64ca84b33e1
+ENV BITCOIN_SHA256=23bbe9ff749136a9b832a2a59023ce76a5391322c1ea2f4f24b5b91f035081bc
 COPY version /version
 
 # trunk-ignore(hadolint/DL4006): sh does not support -o pipefail
@@ -35,6 +36,12 @@ COPY --from=installer /usr/lib/x86_64-linux-gnu/libpsl.so.5  /lib/x86_64-linux-g
 COPY --from=installer /usr/bin/jq /usr/local/bin/
 COPY --from=installer /usr/lib/x86_64-linux-gnu/libjq.so.1 /usr/lib/x86_64-linux-gnu/
 COPY --from=installer /usr/lib/x86_64-linux-gnu/libonig.so.5 /usr/lib/x86_64-linux-gnu/
+
+# bitcoind >= 29.2.0 links libatomic.so.1, which debian:13-slim does not ship.
+COPY --from=installer /usr/lib/x86_64-linux-gnu/libatomic.so.1 /usr/lib/x86_64-linux-gnu/
+
+# Fail the build if a binary cannot load its shared libraries.
+RUN bitcoind -version && bitcoin-cli -version && jq --version
 
 COPY ./scripts /scripts
 
