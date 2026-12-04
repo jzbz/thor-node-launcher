@@ -344,6 +344,17 @@ data:
     PROPOSAL_VERSION=$(echo "$APPROVED_PROPOSAL" | jq -r '.name')
     PROPOSAL_HEIGHT=$(echo "$APPROVED_PROPOSAL" | jq -r '.height')
 
+    # both come from the chain: accept only a plain version and a number before
+    # they become an image reference and a patch
+    if ! [[ "$PROPOSAL_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      echo "refusing upgrade proposal with unexpected name: $PROPOSAL_VERSION"
+      exit 1
+    fi
+    if ! [[ "$PROPOSAL_HEIGHT" =~ ^[0-9]+$ ]]; then
+      echo "refusing upgrade proposal with unexpected height: $PROPOSAL_HEIGHT"
+      exit 1
+    fi
+
     # get current configured versions
     COSMOSFULLNODE_JSON=$(kubectl get cosmosfullnode thornode -o=json)
     CURRENT_VERSIONS=$(echo "$COSMOSFULLNODE_JSON" | jq -c '.spec.chain.versions')
@@ -366,5 +377,5 @@ data:
     echo "adding proposal version $PROPOSAL_VERSION: $NEW_IMAGE"
 
     # append the new version to the chain versions, to apply at current height
-    PATCH=$(echo "$COSMOSFULLNODE_JSON" | jq "{spec: { chain: { versions: (.spec.chain.versions + [{\"height\":${PROPOSAL_HEIGHT},\"image\":\"${NEW_IMAGE}\"}]) }}}")
+    PATCH=$(echo "$COSMOSFULLNODE_JSON" | jq --argjson height "$PROPOSAL_HEIGHT" --arg image "$NEW_IMAGE" '{spec: {chain: {versions: (.spec.chain.versions + [{height: $height, image: $image}])}}}')
     kubectl patch cosmosfullnodes thornode -p "$PATCH" --type=merge

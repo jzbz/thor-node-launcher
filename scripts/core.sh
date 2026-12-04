@@ -462,10 +462,17 @@ display_status() {
       if [ "$NET" = "mainnet" ]; then
         echo "=> Checking for missing mimir votes..."
 
-        # all reminder votes the node is missing
-        local missing_votes
-        missing_votes=$(thornode_exec curl -s http://localhost:1317/thorchain/mimir/nodes_all |
-          jq -r "$(curl -s https://gitlab.com/thorchain/devops/node-launcher/-/raw/master/active-mimir-votes.json | jq -c) - [.mimirs[] | select(.signer==\"$NODE_ADDRESS\") | .key] | .[]")
+        # all reminder votes the node is missing; the vote list comes from
+        # master and is passed to jq as data, after checking it is an array
+        local missing_votes active_votes
+        active_votes=$(curl -fsS https://gitlab.com/thorchain/devops/node-launcher/-/raw/master/active-mimir-votes.json) || active_votes=""
+        if jq -e 'type == "array"' <<<"$active_votes" >/dev/null 2>&1; then
+          missing_votes=$(thornode_exec curl -s http://localhost:1317/thorchain/mimir/nodes_all |
+            jq -r --argjson active "$active_votes" --arg signer "$NODE_ADDRESS" '$active - [.mimirs[] | select(.signer == $signer) | .key] | .[]')
+        else
+          warn "Could not fetch the active mimir vote list; skipping the vote check"
+          missing_votes=""
+        fi
 
         if [ -n "$missing_votes" ]; then
           echo
