@@ -1,4 +1,4 @@
-# Upstream: https://github.com/ava-labs/avalanchego/blob/v1.15.2/Dockerfile
+# Upstream: https://github.com/ava-labs/avalanchego/blob/v1.15.3/Dockerfile
 
 # Changes to the minimum golang version must also be replicated in
 # scripts/ansible/roles/golang_base/defaults/main.yml
@@ -8,10 +8,13 @@
 # README.md
 # go.mod
 # ============= Compilation Stage ================
-FROM golang:1.26-bookworm AS builder
+# Pinned to go.mod's 1.26.10: Go 1.26.11 rejects the LLVM LTO section in
+# firewood-go v0.9.0's static library (fixed upstream after v1.15.3 by
+# ava-labs/avalanchego#6414, firewood-go v0.9.1).
+FROM golang:1.26.10-bookworm AS builder
 
 COPY version /version
-ARG COMMIT=4bb5c1dc13e1b6ff4eaf49fe8674666fbb342a17
+ARG COMMIT=983815fd993acf846a27749b598f0fea4d876a75
 WORKDIR /build
 RUN TAG="v$(sed 's/-.*//' /version)" && \
   git init && \
