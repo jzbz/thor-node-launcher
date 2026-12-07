@@ -34,13 +34,20 @@ die() {
   exit 1
 }
 
+# ask_yes QUESTION: asks QUESTION, then "Confirm [y/n]", and succeeds only on
+# "y". No answer (end of input, e.g. no terminal) is not a yes either: it
+# aborts the script rather than let the caller decide on a missing answer.
+ask_yes() {
+  local ans=''
+  echo -n "$boldyellow:: $1 Confirm [y/n]: $reset"
+  read -r ans || [[ -n $ans ]] || die "no answer, aborting"
+  [[ $ans == y ]]
+}
+
 confirm() {
   if [ -z "${TC_NO_CONFIRM-}" ]; then
-    echo -n "$boldyellow:: Are you sure? Confirm [y/n]: $reset"
-    read -r ans
-    if [ "${ans:-N}" != y ]; then
-      exit 1
-    fi
+    # shellcheck disable=SC2310 # ask_yes exits on its own when there is no answer
+    ask_yes "Are you sure?" || exit 1
   fi
   echo
 }
@@ -150,6 +157,405 @@ get_node_info_short() {
   get_node_name
 }
 
+# Canonical list of scale-able workloads: the scale menu and the 'all' sweep
+# in scale_services, so `SERVICE=all` only touches workloads we explicitly
+# support — not arbitrary Deployments/StatefulSets that happen to live in the
+# namespace.
+SERVICES=(thornode bifrost gateway midgard gaia-daemon ethereum-daemon bitcoin-daemon litecoin-daemon bitcoin-cash-daemon dogecoin-daemon avalanche-daemon binance-smart-daemon base-daemon xrp-daemon tron-daemon ton-daemon cardano-daemon zcash-daemon monero-daemon)
+
+# Workload lookups for the scale scripts. Each returns 0 when found, 2 when the
+# workload is not deployed and 1 when the lookup itself failed (RBAC,
+# connection, timeout or API error), so an unreachable cluster or a denied read
+# is never mistaken for an absent service. Results come back in globals
+# (KUBE_OUT, WORKLOAD_KIND, RESOLVED_SERVICE), so call these in the current
+# shell, never inside $(...).
+
+# kube_lookup ARGS...: `kubectl get ARGS --ignore-not-found` in $NAME, with
+# stdout and stderr in KUBE_OUT. Exits non-zero only when the read failed; a
+# missing object succeeds with no object in KUBE_OUT.
+kube_lookup() {
+  KUBE_OUT=$(kubectl -n "$NAME" get "$@" --ignore-not-found 2>&1)
+}
+
+# After a failed kube_lookup of KIND: whether kubectl failed only because the
+# CosmosFullNode CRD is not installed, which just means none is deployed.
+crd_missing() {
+  [[ $1 == cosmosfullnode && $KUBE_OUT == *"doesn't have a resource type \"cosmosfullnode\""* ]]
+}
+
+# workload_kind SVC: sets WORKLOAD_KIND to the kind backing SVC in $NAME
+# (cosmosfullnode, deploy or sts). Quiet when SVC is not deployed.
+# shellcheck disable=SC2310 # no set -e here; failures are handled through return codes
+workload_kind() {
+  local svc=$1 kind line
+  WORKLOAD_KIND=
+  for kind in cosmosfullnode deploy sts; do
+    if ! kube_lookup "$kind" "$svc" -o name; then
+      crd_missing "$kind" && continue
+      warn "looking up $kind '$svc' in namespace '$NAME' failed: $KUBE_OUT"
+      return 1
+    fi
+    # Match the object line itself; kubectl may add warnings to the output.
+    while IFS= read -r line; do
+      if [[ $line == */"$svc" ]]; then
+        WORKLOAD_KIND=$kind
+        return 0
+      fi
+    done <<<"$KUBE_OUT"
+  done
+  return 2
+}
+
+# bifrost_declared: whether the thornode CosmosFullNode in $NAME declares a
+# bifrost pod. A fullnode (bifrost.enabled=false) has the CosmosFullNode but no
+# bifrost additionalVersionedPod, so the parent alone does not count. Always
+# says why bifrost is absent: "fullnode" and "no thornode" need different fixes.
+# shellcheck disable=SC2310 # no set -e here; failures are handled through return codes
+bifrost_declared() {
+  local line cfn=0
+  if ! kube_lookup cosmosfullnode thornode \
+    -o jsonpath='{.metadata.name}{"\n"}{range .spec.additionalVersionedPods[*]}{.name}{"\n"}{end}'; then
+    if ! crd_missing cosmosfullnode; then
+      warn "reading the bifrost pod from cosmosfullnode 'thornode' in namespace '$NAME' failed: $KUBE_OUT"
+      return 1
+    fi
+  fi
+  while IFS= read -r line; do
+    [[ $line == bifrost ]] && return 0
+    [[ $line == thornode ]] && cfn=1
+  done <<<"$KUBE_OUT"
+  if ((cfn)); then
+    warn "bifrost is not deployed in namespace '$NAME' (fullnode deployment?)"
+  else
+    warn "thornode CosmosFullNode not found in namespace '$NAME', so no bifrost"
+  fi
+  return 2
+}
+
+# lookup_service SVC: sets WORKLOAD_KIND for SVC (bifrost, cosmosfullnode,
+# deploy or sts). Quiet when a workload other than bifrost is not deployed.
+lookup_service() {
+  if [[ $1 == "bifrost" ]]; then
+    WORKLOAD_KIND=bifrost
+    bifrost_declared
+    return
+  fi
+  workload_kind "$1"
+}
+
+# kind_label KIND: how a looked-up kind reads in messages.
+kind_label() {
+  case $1 in
+    bifrost) echo "pod in CosmosFullNode thornode" ;;
+    cosmosfullnode) echo "CosmosFullNode" ;;
+    deploy) echo "Deployment" ;;
+    sts) echo "StatefulSet" ;;
+    *) echo "$1" ;;
+  esac
+}
+
+# resolve_service NAME: sets RESOLVED_SERVICE and WORKLOAD_KIND, trying NAME
+# and then NAME-daemon so short aliases like "gaia" resolve to "gaia-daemon".
+resolve_service() {
+  local s=$1 candidate rc=2
+  RESOLVED_SERVICE=$s
+  # bifrost and thornode both live inside the thornode CFN; no alias applies.
+  if [[ $s == "bifrost" ]] || [[ $s == "thornode" ]]; then
+    lookup_service "$s"
+    rc=$?
+  else
+    for candidate in "$s" "${s}-daemon"; do
+      workload_kind "$candidate"
+      rc=$?
+      if ((rc == 0)); then
+        RESOLVED_SERVICE=$candidate
+        return 0
+      fi
+      ((rc == 2)) || return "$rc"
+    done
+  fi
+  # bifrost_declared already said why bifrost is absent.
+  if ((rc == 2)) && [[ $s != "bifrost" ]]; then
+    warn "Service '$s' not found in namespace '$NAME' (no CosmosFullNode, Deployment, or StatefulSet)"
+  fi
+  return "$rc"
+}
+
+# startup_deps SVC: what SVC waits on before it starts. An init container or
+# entrypoint loop polls these, so scaling SVC up while one is scaled down
+# leaves it hanging while the scale reports success. This mirrors those wait
+# loops; keep it in sync with them:
+#   midgard/templates/statefulset.yaml          init-database, init-thor
+#   thornode/templates/cosmosfullnode.yaml      bifrost init-thorchain
+#   base-daemon/templates/_helpers.tpl          BASE_NODE_L1_BEACON (l1Beacon)
+# A dependency only counts when its host:port appears literally in the pod
+# spec (refers_to), so moving an address into a ConfigMap hides it from here.
+startup_deps() {
+  case $1 in
+    midgard) echo "midgard-timescaledb thornode" ;; # init-database, init-thor
+    bifrost) echo "thornode" ;;                     # init-thorchain
+    base-daemon) echo "ethereum-daemon" ;;          # consensus waits for the L1 beacon
+    *) ;;
+  esac
+}
+
+# startup_spec SVC KIND: KUBE_OUT = the pod spec SVC starts from.
+startup_spec() {
+  case $2 in
+    deploy | sts) kube_lookup "$2" "$1" -o jsonpath='{.spec.template.spec}' ;;
+    bifrost) kube_lookup cosmosfullnode thornode -o jsonpath='{.spec.additionalVersionedPods[?(@.name=="bifrost")]}' ;;
+    cosmosfullnode) kube_lookup cosmosfullnode "$1" -o jsonpath='{.spec.podTemplate}' ;;
+    *) return 1 ;;
+  esac
+}
+
+# refers_to DEP TEXT: whether TEXT has a host:port that reaches DEP in $NAME:
+# DEP, DEP.$NAME (optionally .svc[.<cluster domain>][.]), or one of DEP's pods
+# through its headless service (DEP-<ordinal or $VAR>.DEP[.$NAME...]), the way
+# midgard reaches its database. Whole hostnames only: DEP in another namespace
+# (DEP.other-ns), another service in a namespace called DEP (DEP-api.DEP) and
+# an image tag (thornode:3.x) do not count. TEXT may be JSON: escapes separate
+# words, both the \n of a multi-line script and the \u0026 (&), \u003c (<) and
+# \u003e (>) that kubectl's jsonpath prints, and ${VAR:-host} reads as host.
+refers_to() {
+  local dep=$1 text=$2 host pod svc
+  local default_re='\$\{[A-Za-z_][A-Za-z0-9_]*:?[-=]([^}]*)\}'
+  local pod_re='^([0-9]+|[$].*)$'
+  # A host is a whole token: letters, digits, -_. and the ${}() of a variable
+  # in a pod name (midgard-timescaledb-$INDEX).
+  local re='(^|[^-A-Za-z0-9_.{}()$])([-A-Za-z0-9_.{}()$]+):[0-9]+([^0-9.]|$)'
+  text=${text//\\[nrt]/ }
+  text=${text//\\u[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]/ }
+  while [[ $text =~ $default_re ]]; do
+    text=${text/"${BASH_REMATCH[0]}"/"${BASH_REMATCH[1]}"}
+  done
+  while [[ $text =~ $re ]]; do
+    text=${text#*"${BASH_REMATCH[0]}"}
+    host=${BASH_REMATCH[2]%.}
+    # Whatever the cluster domain (cluster.local or custom), DEP.NS.svc.<domain>
+    # reads as DEP.NS.svc.
+    if [[ $host == *.svc.* ]]; then
+      host=${host%.svc.*}.svc
+    fi
+    if [[ $host == *.svc ]]; then
+      # Fully qualified, so the label before .svc is the namespace.
+      [[ $host == *."$NAME".svc ]] || continue
+      host=${host%.svc}
+    fi
+    host=${host%."$NAME"}
+    [[ $host == "$dep" ]] && return 0
+    pod=${host%%.*}
+    svc=${host#*.}
+    [[ $svc == "$dep" && $pod == "$dep"-* && ${pod#"$dep"-} =~ $pod_re ]] && return 0
+  done
+  return 1
+}
+
+# workload_state SVC: 0 running, 2 scaled down, 3 not deployed, 1 lookup
+# failed. Sets WORKLOAD_KIND.
+# shellcheck disable=SC2310 # no set -e here; failures are handled through return codes
+workload_state() {
+  local svc=$1 rc line
+  workload_kind "$svc"
+  rc=$?
+  ((rc == 2)) && return 3
+  ((rc == 0)) || return 1
+  if [[ $WORKLOAD_KIND == cosmosfullnode ]]; then
+    # The pod is down when its override disables it (Pod or All), which is
+    # what scale-up undoes. spec.replicas is chart config, not scale state.
+    kube_lookup cosmosfullnode "$svc" -o jsonpath="{.spec.instanceOverrides['$svc-0'].disable}"
+  else
+    kube_lookup "$WORKLOAD_KIND" "$svc" -o jsonpath='{.spec.replicas}'
+  fi || {
+    warn "reading the scale of $WORKLOAD_KIND '$svc' in namespace '$NAME' failed: $KUBE_OUT"
+    return 1
+  }
+  while IFS= read -r line; do
+    [[ $line == Pod || $line == All ]] && return 2
+    [[ $WORKLOAD_KIND != cosmosfullnode && $line == 0 ]] && return 2
+  done <<<"$KUBE_OUT"
+  return 0
+}
+
+# plan_has SVC: whether SVC is in SCALE_PLAN ("svc:kind" entries).
+plan_has() {
+  local entry
+  for entry in "${SCALE_PLAN[@]}"; do
+    [[ ${entry%%:*} == "$1" ]] && return 0
+  done
+  return 1
+}
+
+# plan_startup_deps: before a scale-up, check what each service in
+# SCALE_PLAN waits on. A dependency that is not itself in SERVICES
+# (midgard-timescaledb, used only by midgard) is scaled up with it; one that is
+# must already be up or in the plan, otherwise refuse rather than leave the
+# service hanging. Only dependencies the service's own spec points at count,
+# e.g. a base-daemon with an external L1 does not wait for ethereum-daemon.
+# A referenced dependency with no workload here is only warned about: scaling
+# cannot fix it, and something else may serve that host.
+# Returns 0 ok, 1 lookup failed, 2 refused.
+# shellcheck disable=SC2310 # no set -e here; failures are handled through return codes
+plan_startup_deps() {
+  local entry svc kind deps dep spec rc
+  local -a first=() notes=()
+  for entry in "${SCALE_PLAN[@]}"; do
+    svc=${entry%%:*}
+    kind=${entry#*:}
+    deps=$(startup_deps "$svc")
+    [[ -n $deps ]] || continue
+    if ! startup_spec "$svc" "$kind"; then
+      warn "reading the pod spec of '$svc' in namespace '$NAME' failed: $KUBE_OUT"
+      return 1
+    fi
+    spec=$KUBE_OUT
+    for dep in $deps; do
+      refers_to "$dep" "$spec" || continue
+      plan_has "$dep" && continue
+      workload_state "$dep"
+      rc=$?
+      if ((rc == 1)); then
+        return 1
+      elif ((rc == 3)); then
+        warn "$svc waits for $dep at startup, but no $dep is deployed in namespace '$NAME'"
+        continue
+      elif ((rc != 2)); then
+        continue
+      elif [[ " ${SERVICES[*]} " == *" $dep "* ]]; then
+        warn "$svc waits for $dep at startup, and $dep is scaled down: scale it up first (SERVICE=$dep)"
+        return 2
+      fi
+      notes+=("$svc waits for $dep at startup, and $dep is scaled down: scaling it up too")
+      first+=("$dep:$WORKLOAD_KIND")
+      SCALE_PLAN+=("$dep:$WORKLOAD_KIND")
+    done
+  done
+  # Only now that nothing was refused.
+  for entry in "${notes[@]}"; do
+    echo "=> $entry"
+  done
+  # Dependencies go first.
+  local -a rest=()
+  for entry in "${SCALE_PLAN[@]}"; do
+    [[ " ${first[*]} " == *" $entry "* ]] || rest+=("$entry")
+  done
+  SCALE_PLAN=("${first[@]}" "${rest[@]}")
+}
+
+# scale_one down|up SVC KIND: scale one looked-up workload to 0 or 1.
+scale_one() {
+  local verb=$1 svc=$2 kind=$3 replicas=0 toggle=disable_cosmosfullnode
+  if [[ $verb == up ]]; then
+    replicas=1
+    toggle=enable_cosmosfullnode
+  fi
+  case $kind in
+    bifrost)
+      echo "=> Scaling $verb ${boldyellow}bifrost${reset} in ${boldyellow}${NAME}${reset}"
+      "$toggle" thornode bifrost
+      ;;
+    cosmosfullnode)
+      echo "=> Scaling $verb CosmosFullNode ${boldyellow}${svc}${reset} in ${boldyellow}${NAME}${reset}"
+      "$toggle" "$svc" "$svc"
+      ;;
+    deploy)
+      echo "=> Scaling $verb deployment ${boldyellow}${svc}${reset} in ${boldyellow}${NAME}${reset}"
+      kubectl -n "$NAME" scale --replicas="$replicas" "deploy/$svc"
+      ;;
+    sts)
+      echo "=> Scaling $verb statefulset ${boldyellow}${svc}${reset} in ${boldyellow}${NAME}${reset}"
+      kubectl -n "$NAME" scale --replicas="$replicas" "sts/$svc"
+      ;;
+    *)
+      warn "unknown workload kind '$kind' for '$svc'"
+      return 1
+      ;;
+  esac
+}
+
+# scale_services down|up: `make scale-down` / `make scale-up` for $SERVICE,
+# one service or 'all' (every deployed entry of SERVICES).
+# shellcheck disable=SC2310 # no set -e here; failures are handled through return codes
+scale_services() {
+  local verb=$1 svc rc entry label failed=0 all_color=$boldyellow scope
+  local -a absent=()
+  SCALE_PLAN=()
+  [[ $verb == down ]] && all_color=$red
+  if [[ -z $SERVICE ]]; then
+    echo "=> Select service to scale $verb (or 'all')"
+    # midgard-timescaledb is not in SERVICES ('all' leaves it alone), but it
+    # can be picked on its own, as `make halt` could before it used scale-down
+    menu thornode "${SERVICES[@]}" midgard-timescaledb all
+    SERVICE=${MENU_SELECTED-}
+    echo
+  fi
+  [[ -n $SERVICE ]] || die "no service selected"
+
+  if [[ $SERVICE != "all" ]]; then
+    resolve_service "$SERVICE"
+    rc=$?
+    if ((rc == 2)); then
+      die "nothing to scale $verb"
+    elif ((rc != 0)); then
+      die "could not look up '$SERVICE' in namespace '$NAME'; nothing was scaled $verb"
+    fi
+    SCALE_PLAN=("$RESOLVED_SERVICE:$WORKLOAD_KIND")
+  else
+    echo "=> Scaling $verb ${all_color}ALL${reset} known services in ${boldyellow}${NAME}${reset}"
+    # Look every service up before confirming or touching anything, so a failed
+    # read stops the sweep with nothing changed. Not deployed is normal (e.g. a
+    # fullnode has no bifrost), so only bifrost says why it is absent; only a
+    # failed lookup aborts.
+    for svc in "${SERVICES[@]}"; do
+      lookup_service "$svc"
+      rc=$?
+      if ((rc == 0)); then
+        SCALE_PLAN+=("$svc:$WORKLOAD_KIND")
+      elif ((rc == 2)); then
+        absent+=("$svc")
+      else
+        die "could not look up '$svc' in namespace '$NAME'; nothing was scaled $verb"
+      fi
+    done
+    if ((${#SCALE_PLAN[@]} == 0)); then
+      die "no known service is deployed in namespace '$NAME'; nothing to scale $verb"
+    fi
+    if ((${#absent[@]} > 0)); then
+      echo "=> Not deployed, skipped: ${absent[*]}"
+    fi
+  fi
+
+  if [[ $verb == up ]]; then
+    plan_startup_deps
+    rc=$?
+    if ((rc == 2)); then
+      die "nothing was scaled up"
+    elif ((rc != 0)); then
+      die "could not check what the services wait on; nothing was scaled up"
+    fi
+  fi
+
+  # The plan goes last, right above the confirm prompt.
+  scope="in ${boldyellow}${NAME}${reset}"
+  if [[ $SERVICE == "all" && $verb == up ]]; then
+    scope+=" (anything not in SERVICES is left alone unless a listed service waits on it)"
+  elif [[ $SERVICE == "all" ]]; then
+    scope+=" (anything not in SERVICES is left alone)"
+  fi
+  echo "=> Will scale $verb ${#SCALE_PLAN[@]} workload(s) $scope:"
+  for entry in "${SCALE_PLAN[@]}"; do
+    label=$(kind_label "${entry#*:}")
+    echo "   ${boldyellow}${entry%%:*}${reset} ($label)"
+  done
+  confirm
+  for entry in "${SCALE_PLAN[@]}"; do
+    scale_one "$verb" "${entry%%:*}" "${entry#*:}" || failed=$((failed + 1))
+  done
+  if ((failed > 0)); then
+    die "$failed service(s) failed to scale $verb; see the errors above"
+  fi
+}
+
 get_node_service() {
   [ "$SERVICE" != "" ] && return
   echo "=> Select THORNode service"
@@ -214,7 +620,8 @@ make_snapshot() {
   echo
   echo "=> Snapshotting service $boldgreen$service$reset of a THORNode named $boldgreen$NAME$reset"
   if [ -z "$TC_NO_CONFIRM" ]; then
-    echo -n "$boldyellow:: Are you sure? Confirm [y/n]: $reset" && read -r ans && [ "${ans:-N}" != y ] && return
+    # shellcheck disable=SC2310 # ask_yes exits on its own when there is no answer
+    ask_yes "Are you sure?" || return 0
   fi
   echo
 

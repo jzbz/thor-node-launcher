@@ -25,7 +25,7 @@ get_discord_message
 ask_confirmation() {
   while true; do
     # Prompt the user
-    read -rp "Is this message correct? \"${DISCORD_MESSAGE}\" (Y/N): " yn
+    read -rp "Is this message correct? \"${DISCORD_MESSAGE}\" (Y/N): " yn || [[ -n $yn ]] || die "no answer, exiting"
 
     case ${yn} in
       [Yy]*) break ;; # If yes, exit the loop

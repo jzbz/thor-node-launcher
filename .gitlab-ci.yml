@@ -47,6 +47,14 @@ lint:
   after_script:
     - cp -rL .trunk/out trunk-out
 
+test-scripts:
+  image: golang:1.23-bookworm
+  stage: validate
+  before_script:
+    - ./scripts/install-helm.sh
+  script:
+    - ./scripts/test/scale.sh
+
 check-image-digests:
   image: docker:20.10.12
   stage: validate

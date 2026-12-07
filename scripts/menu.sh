@@ -74,7 +74,13 @@ menu() {
   menu.cursor_off
   menu.show
   while true; do
-    read -rsn 1 key1
+    # End of input (no terminal) is no selection, not the default: stop
+    # rather than let a caller act on a choice nobody made.
+    if ! read -rsn 1 key1; then
+      menu.cleanup 2>/dev/null
+      echo >&2 ":: no selection (end of input), aborting"
+      exit 1
+    fi
     case "$key1" in
       "$ESCAPE_SEQ")
         read -rsn 1 -t 1 key2

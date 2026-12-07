@@ -66,7 +66,8 @@ EOF
   echo "=> Daemon balance: $DAEMON_BALANCE"
   echo
 
-  echo -n "$boldyellow:: Rescan $addr? Confirm [y/n]: $reset" && read -r ans && [ "${ans:-N}" != y ] && continue
+  # shellcheck disable=SC2310 # ask_yes exits on its own when there is no answer
+  ask_yes "Rescan $addr?" || continue
 
   # append to import params
   IMPORT_PARAMS=$(echo "$IMPORT_PARAMS" | jq -c ". + [{\"scriptPubKey\": {\"address\": \"$addr\"}, \"timestamp\": $START}]")
