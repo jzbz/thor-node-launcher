@@ -168,58 +168,137 @@ data:
       echo "$((block_hex))"
     }
 
-    is_syncing() {
+    # Classifies one eth_syncing answer: echoes "synced" or "syncing", and
+    # fails when the RPC does not answer or the payload is neither form, so an
+    # RPC error is never read as either state.
+    #
+    # reth reports "result":false only when it considers itself fully synced;
+    # any object form means it does not. Do NOT try to refine that object into a
+    # tip test: reth builds it with highest_block == current_block (both from
+    # chain_info().best_number, since it has no network-reported target), so
+    # "currentBlock >= highestBlock" is a tautology that holds precisely when
+    # reth is syncing. Observed on base-reth 1.2.0 with both fields at 0x2ff65ed
+    # while the MerkleChangeSets stage sat at 0x2866e98 - 7.87M blocks behind.
+    #
+    # Head freshness alone cannot substitute either: the engine API advances
+    # best_number while historical stages lag, so a node can be at tip by
+    # timestamp and millions of blocks short of usable state.
+    sync_state() {
       local response
       if ! response=$(eth_rpc "eth_syncing"); then
         log "ERROR: Failed to get sync status"
         return 1
       fi
-      ! echo "$response" | grep -q '"result":false'
+      if echo "$response" | grep -Eq '"result":[[:space:]]*false'; then
+        echo synced
+      elif echo "$response" | grep -Eq '"result":[[:space:]]*\{'; then
+        echo syncing
+      else
+        log "ERROR: Invalid sync status response"
+        return 1
+      fi
     }
 
+    # Identifies this container: the host's boot id plus the start time of the
+    # container's PID 1 (field 22 of /proc/1/stat, in clock ticks since boot).
+    # Every probe run in one container sees the same value; a restarted
+    # container, or the same pod after a node reboot, sees a new one. Assumes
+    # the pod does not set shareProcessNamespace, under which PID 1 is the
+    # pause container. Field 2 is the command name in parentheses and may
+    # contain spaces, so fields are counted from after its closing ") ".
+    container_instance() {
+      local stat boot_id
+      local -a fields=()
+      stat=$(cat /proc/1/stat 2>/dev/null) || stat=""
+      if [[ -n "$stat" ]]; then
+        IFS=' ' read -r -a fields <<< "${stat##*) }"
+      fi
+      if [[ -z "${fields[19]:-}" ]]; then
+        log "WARN: Cannot read /proc/1/stat; the stall clock survives container restarts"
+        echo unknown
+        return 0
+      fi
+      boot_id=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null) || boot_id=""
+      echo "${boot_id:-noboot}-${fields[19]}"
+    }
+
+    # Records BLOCK as the head this container saw now. Written to a temp file
+    # and renamed, so a probe killed mid-write leaves the previous state rather
+    # than an empty file. A failed write (full or read-only volume) only warns:
+    # the probe must not fail because it cannot store its own bookkeeping.
+    save_state() {
+      if ! { echo "$1 $(date +%s) $INSTANCE" > "$STATE_FILE.tmp" && mv -f "$STATE_FILE.tmp" "$STATE_FILE"; } 2>/dev/null; then
+        log "WARN: Cannot write $STATE_FILE"
+      fi
+    }
+
+    # Trips only when the head has not moved for longer than STALE_THRESHOLD.
+    # State written by an earlier container (or in the older two-field format)
+    # starts the clock afresh, so time spent down or restarting never counts
+    # against the budget.
     check_progress() {
-      local block="$1" last_block last_time now elapsed
-      if [[ ! -f "$STATE_FILE" ]]; then
-        echo "$block $(date +%s)" > "$STATE_FILE"
+      local block="$1" last_block="" last_time="" last_instance="" now elapsed
+      if [[ -f "$STATE_FILE" ]]; then
+        { IFS=' ' read -r last_block last_time last_instance < "$STATE_FILE"; } 2>/dev/null || true
+      fi
+      if [[ "$last_instance" != "$INSTANCE" ]]; then
+        save_state "$block"
         log "INFO: Initial state recorded at block $block"
         return 0
       fi
-      { IFS=' ' read -r last_block last_time < "$STATE_FILE"; } 2>/dev/null || true
       if [[ ! "$last_block" =~ ^[0-9]+$ ]] || [[ ! "$last_time" =~ ^[0-9]+$ ]]; then
         log "WARN: Corrupt state file, resetting"
-        echo "$block $(date +%s)" > "$STATE_FILE"
+        save_state "$block"
         return 0
       fi
       now=$(date +%s)
       elapsed=$((now - last_time))
-      if [[ $block -eq $last_block ]] && [[ $elapsed -gt $STALE_THRESHOLD ]]; then
-        log "ERROR: Stale – block $block unchanged for ${elapsed}s"
+      if [[ $block -eq $last_block ]] && (( elapsed > STALE_THRESHOLD )); then
+        log "ERROR: Stale – block $block unchanged for ${elapsed}s (max: ${STALE_THRESHOLD}s)"
         return 1
       fi
-      echo "$block $now" > "$STATE_FILE"
-      log "INFO: Block $block (last check: ${elapsed}s ago)"
+      if [[ $block -ne $last_block ]]; then
+        # The head moved: reset the staleness clock. When it is unchanged,
+        # deliberately leave STATE_FILE alone so last_time is preserved and
+        # elapsed accumulates toward the budget (else a responsive-but-stuck
+        # node never trips the gate).
+        save_state "$block"
+      fi
+      log "INFO: Block $block (last progress: ${elapsed}s ago)"
       return 0
     }
 
-    check_block_age() {
-      local response block_time_hex block_time now age
+    # Seconds since reth's canonical head block was produced, echoed on stdout.
+    #
+    # This is the only trustworthy "at tip" signal available to either container:
+    #   - the consensus client (kona) drives reth's canonical head over the
+    #     engine API, so head freshness reflects the whole pipeline being alive.
+    #   - kona's optimism_syncStatus.unsafe_l2 reflects the DERIVATION view and
+    #     can stall (safe_head=0, unsafe_l2 timestamp frozen) even while the
+    #     engine keeps following the unsafe chain at tip.
+    #   - reth's eth_syncing cannot answer it at all (see sync_state).
+    el_head_age() {
+      local response block_time_hex
       if ! response=$(eth_rpc "eth_getBlockByNumber" '["latest",false]'); then
-        log "ERROR: Failed to get latest block"
+        log "ERROR: Failed to get latest EL block"
         return 1
       fi
-      block_time_hex=$(echo "$response" | sed -n 's/.*"timestamp":"\(0x[0-9a-fA-F]*\)".*/\1/p')
+      block_time_hex=$(echo "$response" | sed -n 's/.*"timestamp":"\(0x[0-9a-fA-F]\+\)".*/\1/p')
       if [[ -z "$block_time_hex" ]]; then
-        log "ERROR: Invalid block response"
+        log "ERROR: Invalid EL block response"
         return 1
       fi
-      block_time=$((block_time_hex))
-      now=$(date +%s)
-      age=$((now - block_time))
-      if [[ $age -gt $MAX_BLOCK_AGE ]]; then
-        log "ERROR: Block too old – ${age}s (max: ${MAX_BLOCK_AGE}s)"
+      echo "$(( $(date +%s) - $((block_time_hex)) ))"
+    }
+
+    check_head_age() {
+      local age
+      age=$(el_head_age) || return 1
+      if (( age > MAX_HEAD_AGE )); then
+        log "ERROR: EL head too old – ${age}s (max: ${MAX_HEAD_AGE}s)"
         return 1
       fi
-      log "INFO: Block age ${age}s"
+      log "INFO: EL head age ${age}s"
       return 0
     }
 
@@ -244,27 +323,6 @@ data:
       return 0
     }
 
-    check_chain_tip() {
-      local response unsafe_time now age
-      if ! response=$(get_op_sync_status); then
-        log "ERROR: consensus is not responding"
-        return 1
-      fi
-      unsafe_time=$(echo "$response" | sed 's/.*"unsafe_l2":{//' | grep -o '"timestamp":[0-9]*' | head -1 | cut -d: -f2)
-      if [[ -z "$unsafe_time" ]] || [[ "$unsafe_time" -eq 0 ]]; then
-        log "ERROR: No unsafe L2 block timestamp"
-        return 1
-      fi
-      now=$(date +%s)
-      age=$((now - unsafe_time))
-      if [[ $age -gt $MAX_UNSAFE_AGE ]]; then
-        log "ERROR: Unsafe block too old – ${age}s (max: ${MAX_UNSAFE_AGE}s)"
-        return 1
-      fi
-      log "INFO: Unsafe block age ${age}s"
-      return 0
-    }
-
     probe_consensus() {
       COMPONENT="consensus"
       check_op_responsive
@@ -272,12 +330,15 @@ data:
 
     probe_consensus_ready() {
       COMPONENT="consensus"
-      check_chain_tip
+      # Compose both signals so this container's Ready state still means
+      # something about THIS container: kona must answer, and the head it
+      # drives must be fresh.
+      check_op_responsive && check_head_age
     }
 
     probe_execution() {
       COMPONENT="execution"
-      local block
+      local block state
       if ! block=$(get_block_number); then
         return 1
       fi
@@ -285,7 +346,23 @@ data:
         log "INFO: Block 0 – initial sync starting"
         return 0
       fi
-      if is_syncing; then
+      if ! state=$(sync_state); then
+        return 1
+      fi
+      INSTANCE=$(container_instance)
+      # While reth reports catch-up, liveness passes whenever reth answers, as
+      # on master: there is deliberately no stall budget while syncing. No
+      # signal the probe can read covers all sync work: the head sits still
+      # while the pipeline runs, and eth_syncing exposes only each stage's
+      # checkpoint block, which stays flat through a long Merkle rebuild (its
+      # inner entity progress is not exposed), so any budget here would
+      # restart healthy syncing nodes. The cost: a reth wedged mid-sync that
+      # still answers eth_syncing is never restarted by liveness; readiness
+      # only keeps it out of the Service.
+      # Each syncing tick also restarts the head clock, so the at-tip budget
+      # in check_progress starts fresh once reth reports synced.
+      if [[ $state == syncing ]]; then
+        save_state "$block"
         log "INFO: Node is syncing at block $block"
         return 0
       fi
@@ -294,11 +371,15 @@ data:
 
     probe_execution_ready() {
       COMPONENT="execution"
-      if is_syncing; then
+      local state
+      if ! state=$(sync_state); then
+        return 1
+      fi
+      if [[ $state != synced ]]; then
         log "INFO: Node is still syncing"
         return 1
       fi
-      check_block_age
+      check_head_age
     }
 
     probe_all() {
@@ -307,10 +388,13 @@ data:
 
     readonly EXECUTION_RPC="http://localhost:{{ .Values.service.port.execution.rpc }}"
     readonly CONSENSUS_RPC="http://localhost:{{ .Values.service.port.consensus.rpc }}"
+    # On /data, which stays writable with readOnlyRootFilesystem: true. The file
+    # outlives a container restart, but the staleness clock must not (else a
+    # fresh container could trip the stall gate at once), so check_progress
+    # discards state written by an earlier container (container_instance).
     readonly STATE_FILE="/data/.probe_state"
-    readonly STALE_THRESHOLD=60
-    readonly MAX_BLOCK_AGE=60
-    readonly MAX_UNSAFE_AGE=30 # 2s blocktime
+    readonly MAX_HEAD_AGE=900          # head older than this means the node is not at tip (~450 Base blocks)
+    readonly STALE_THRESHOLD=900       # at tip: reth advances the head in bursts, ~316-650s observed
 
     main() {
       case "${1:-all}" in
