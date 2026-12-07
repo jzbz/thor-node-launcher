@@ -35,10 +35,19 @@ statesync:
 
 # provide custom environment variables to override config defaults:
 # https://gitlab.com/thorchain/thornode/-/blob/develop/config/default.yaml
+# or cosmos-sdk app.toml options as THORNODE_<KEY> (upper case, "-" as "_").
+# Keys set here stay unless set to another value or to null: an empty env map does not remove them.
 env:
   # CVE-2026-98432: Go >= 1.24 listens with MPTCP by default; keep plain TCP.
   # See docs/CVE-2026-98432.md.
   GODEBUG: multipathtcp=0
+  # Off: the cosmos-sdk inter-block cache can serve a stale value under a read/write race
+  # (the upstream fix, cosmos-sdk PR 26853, is unmerged; remove this default once a thornode
+  # image ships that fix). The app.toml the image renders hard-codes inter-block-cache = true,
+  # so the chart sets it through the SDK env override, which wins over app.toml. The cost is
+  # more store reads from disk on each block. Set it to "true" (or null) to turn the cache
+  # back on.
+  THORNODE_INTER_BLOCK_CACHE: "false"
 
 debug: false
 chainID:
