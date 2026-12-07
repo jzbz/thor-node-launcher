@@ -47,3 +47,18 @@ Selector labels
 {{- define "gaia-daemon.selectorLabels" -}}
 app.kubernetes.io/name: {{ include "gaia-daemon.name" . }}
 {{- end -}}
+
+{{/*
+Images for the containers cosmos-operator injects into the pod. The operator
+binary hardcodes ghcr.io/strangelove-ventures for them, an org since renamed
+to amygdala-labs; the old registry path no longer serves pulls, so a pod that
+has to pull fresh cannot start (see thornode.cosmosOperatorImage in the
+thornode chart). Keep in sync with cosmos-operator/values.yaml.
+*/}}
+{{- define "gaia-daemon.cosmosOperatorImage" -}}
+ghcr.io/amygdala-labs/cosmos-operator:{{ .Values.global.images.cosmosOperator.tag }}@sha256:{{ .Values.global.images.cosmosOperator.hash }}
+{{- end -}}
+
+{{- define "gaia-daemon.infraToolkitImage" -}}
+ghcr.io/amygdala-labs/infra-toolkit:{{ .Values.global.images.infraToolkit.tag }}@sha256:{{ .Values.global.images.infraToolkit.hash }}
+{{- end -}}

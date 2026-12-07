@@ -206,6 +206,85 @@ for TYPE in validator fullnode; do
 done
 check_signer_password_fallback
 
+# Parses the rendered CosmosFullNode, failing on any duplicate mapping key (a
+# second podTemplate.containers would silently replace the first), and checks
+# that each named container in argv[3:] has a digest-pinned image. For
+# gaia-daemon the node container must also keep GODEBUG=multipathtcp=0.
+read -r -d '' OPERATOR_IMAGE_CHECK <<'PY' || true
+import sys, yaml
+
+class UniqueKeyLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        seen = set()
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            if key in seen:
+                raise yaml.constructor.ConstructorError(None, None, f"duplicate key {key!r}", key_node.start_mark)
+            seen.add(key)
+        return super().construct_mapping(node, deep)
+
+chart, net, names = sys.argv[1], sys.argv[2], sys.argv[3:]
+label = f"{chart} ({net})"
+try:
+    docs = [d for d in yaml.load_all(sys.stdin, Loader=UniqueKeyLoader) if d]
+except yaml.YAMLError as e:
+    sys.exit(f"[ERR] {label}: rendered CosmosFullNode does not parse: {e}")
+pods = [d["spec"]["podTemplate"] for d in docs if d.get("kind") == "CosmosFullNode"]
+if len(pods) != 1:
+    sys.exit(f"[ERR] {label}: expected one CosmosFullNode, found {len(pods)}")
+by_name = {c.get("name"): c for key in ("initContainers", "containers") for c in pods[0].get(key) or []}
+errors = [f"operator-injected container {n} is not overridden with a digest-pinned image"
+          for n in names if "@sha256:" not in (by_name.get(n) or {}).get("image", "")]
+if chart == "gaia-daemon":
+    env = {e.get("name"): e.get("value") for e in (by_name.get("node") or {}).get("env") or []}
+    if env.get("GODEBUG") != "multipathtcp=0":
+        errors.append("node container lost GODEBUG=multipathtcp=0")
+for error in errors:
+    print(f"[ERR] {label}: {error}")
+sys.exit(1 if errors else 0)
+PY
+
+# cosmos-operator injects its own helper containers into every CosmosFullNode
+# pod and pulls them from a registry path that no longer serves (see
+# thornode.cosmosOperatorImage in thornode/templates/_helpers.tpl). The thornode
+# and gaia-daemon charts must keep every one of them overridden with a
+# digest-pinned image on every network, and the operator tag and digest copied
+# into the values files must match the operator chart and its install script.
+check_operator_images() {
+  local OPERATOR_IMAGE OPERATOR_TAG VALUES PINNED NET CHART NAMES RENDERED
+  OPERATOR_IMAGE=$(sed -n 's/^image: //p' cosmos-operator/values.yaml)
+  OPERATOR_TAG=${OPERATOR_IMAGE#*:}
+  OPERATOR_TAG=${OPERATOR_TAG%@*}
+  for VALUES in thornode/values.yaml thornode-stack/values.yaml gaia-daemon/values.yaml; do
+    PINNED=$(awk '/^ *cosmosOperator:/ {f=1; next} f && /^ *tag:/ {t=$2} f && /^ *hash:/ {print "ghcr.io/amygdala-labs/cosmos-operator:" t "@sha256:" $2; exit}' "$VALUES")
+    if [[ $PINNED != "$OPERATOR_IMAGE" ]]; then
+      echo "[ERR] $VALUES: global.images.cosmosOperator renders $PINNED, cosmos-operator/values.yaml has $OPERATOR_IMAGE"
+      exit 1
+    fi
+  done
+  if ! grep -q "^COSMOS_OPERATOR_VERSION=${OPERATOR_TAG}$" scripts/install-cosmos-operator.sh; then
+    echo "[ERR] scripts/install-cosmos-operator.sh does not pin COSMOS_OPERATOR_VERSION=${OPERATOR_TAG} like cosmos-operator/values.yaml"
+    exit 1
+  fi
+  for NET in mainnet stagenet chainnet; do
+    for CHART in thornode gaia-daemon; do
+      RENDERED=$(helm template --values thornode-stack/"$NET".yaml \
+        --set "global.net=$NET" \
+        --show-only "charts/$CHART/templates/cosmosfullnode.yaml" thornode-stack/)
+      if grep -q 'strangelove-ventures' <<<"$RENDERED"; then
+        echo "[ERR] $CHART ($NET): rendered CosmosFullNode references ghcr.io/strangelove-ventures, which no longer serves pulls"
+        exit 1
+      fi
+      NAMES="clean-init genesis-init addrbook-init config-merge version-check version-check-interval healthcheck"
+      [[ $CHART == gaia-daemon ]] && NAMES="$NAMES snapshot-restore"
+      # shellcheck disable=SC2086 # NAMES is a word list
+      python3 -c "$OPERATOR_IMAGE_CHECK" "$CHART" "$NET" $NAMES <<<"$RENDERED"
+    done
+  done
+}
+
+check_operator_images
+
 ./scripts/trunk check --no-fix --upstream origin/master
 ./scripts/trunk daemon shutdown 2>/dev/null || true
 

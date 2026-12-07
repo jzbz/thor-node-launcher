@@ -113,7 +113,19 @@ spec:
       - name: config-merge
         {{- include "thornode.noopBusybox" . | nindent 8 }}
 
+      # The operator runs these two from its infra-toolkit image, which it pulls
+      # from a registry path that no longer serves (see thornode.cosmosOperatorImage
+      # in _helpers.tpl). Both only need sh: clean-init runs rm -rf "$HOME/.tmp/*"
+      # (quoted glob, so effectively a no-op) and addrbook-init prints "Using
+      # default address book" when no address book is configured. Keep the
+      # operator's commands, swap the image for our busybox.
+      - name: clean-init
+        {{- include "thornode.canonicalBusybox" . | nindent 8 }}
+      - name: addrbook-init
+        {{- include "thornode.canonicalBusybox" . | nindent 8 }}
+
       - name: version-check
+        {{- include "thornode.cosmosOperatorImage" . | nindent 8 }}
         {{- include "thornode.rootSecurityContext" . | nindent 8 }}
         {{- include "thornode.versionCheckEnv" . | nindent 8 }}
         volumeMounts:
@@ -238,10 +250,14 @@ spec:
         resources:
           {{- toYaml .Values.resources | nindent 10 }}
       - name: version-check-interval
+        {{- include "thornode.cosmosOperatorImage" . | nindent 8 }}
         {{- include "thornode.rootSecurityContext" . | nindent 8 }}
         {{- include "thornode.versionCheckEnv" . | nindent 8 }}
         volumeMounts:
           {{- include "thornode.kubeApiAccessMount" . | nindent 10 }}
+      # Operator-injected readiness sidecar; image pinned for the same reason.
+      - name: healthcheck
+        {{- include "thornode.cosmosOperatorImage" . | nindent 8 }}
     volumes:
       - name: vol-chain-home
     {{- if and .Values.persistence.enabled (not .Values.persistence.hostPath) }}

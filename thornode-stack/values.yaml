@@ -13,6 +13,17 @@ global:
     busybox:
       tag: latest
       hash: caa382c432891547782ce7140fb3b7304613d3b0438834dce1cad68896ab110a
+    # cosmos-operator image for the containers the operator injects into the
+    # thornode pod. Keep in sync with cosmos-operator/values.yaml and
+    # scripts/install-cosmos-operator.sh.
+    cosmosOperator:
+      tag: v0.25.0-rc10
+      hash: d612b32c298b89207a0a923627124c56b37a0acae0957f7b61428a8b95367073
+    # infra-toolkit image for the download and config steps the operator
+    # injects into the gaia pod (gaia-daemon chart), pinned for the same reason.
+    infraToolkit:
+      tag: v0.1.6
+      hash: 703cf2fa6e3f3ea8257430163d35ba8c4b456ea8c213bed61b3eef78982a45a9
 
 gateway:
   fullnameOverride: gateway

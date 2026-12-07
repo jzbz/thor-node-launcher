@@ -2,7 +2,8 @@
 
 source ./scripts/core.sh
 
-# Upgrade cosmos-operator version here and also in the cosmos-operator/values.yaml file
+# Upgrade cosmos-operator version here, in cosmos-operator/values.yaml, and in
+# global.images.cosmosOperator of thornode/values.yaml and thornode-stack/values.yaml.
 COSMOS_OPERATOR_VERSION=v0.25.0-rc10
 COSMOS_OPERATOR_COMMIT_SHA="5f01b1dec1d2f9b7976e0fae05feea02ab05ec22"
 

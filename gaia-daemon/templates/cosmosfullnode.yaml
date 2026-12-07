@@ -30,18 +30,45 @@ spec:
   podTemplate:
     probes:
       strategy: Reachable
-    metadata:
-      labels:
-        {{- include "gaia-daemon.selectorLabels" . | nindent 8 }}
-    resources:
-      {{- toYaml .Values.resources | nindent 6 }}
-    # Strategic-merge patched onto the operator's "node" container; env merges by name.
+    # The operator injects these containers and pulls them from registry paths
+    # that no longer serve (see gaia-daemon.cosmosOperatorImage in _helpers.tpl):
+    # pin each by name and digest, keeping the operator's commands. Unlike the
+    # thornode pod, genesis-init, addrbook-init and snapshot-restore download
+    # here, so they need the real infra-toolkit image. The list follows the
+    # operator's own order, which the strategic merge then preserves; the
+    # name-only entries hold their place and change nothing else.
+    initContainers:
+      - name: clean-init
+        image: {{ include "gaia-daemon.infraToolkitImage" . }}
+      - name: chain-init
+      - name: genesis-init
+        image: {{ include "gaia-daemon.infraToolkitImage" . }}
+      - name: addrbook-init
+        image: {{ include "gaia-daemon.infraToolkitImage" . }}
+      - name: config-merge
+        image: {{ include "gaia-daemon.infraToolkitImage" . }}
+      {{- if .Values.snapshotURL }}
+      - name: snapshot-restore
+        image: {{ include "gaia-daemon.infraToolkitImage" . }}
+      {{- end }}
+      - name: version-check
+        image: {{ include "gaia-daemon.cosmosOperatorImage" . }}
+    # Strategic-merge patched onto the operator's containers; env merges by name.
     containers:
       - name: node
         env:
           # CVE-2026-98432: Go >= 1.24 listens with MPTCP by default; keep plain TCP.
           - name: GODEBUG
             value: multipathtcp=0
+      - name: healthcheck
+        image: {{ include "gaia-daemon.cosmosOperatorImage" . }}
+      - name: version-check-interval
+        image: {{ include "gaia-daemon.cosmosOperatorImage" . }}
+    metadata:
+      labels:
+        {{- include "gaia-daemon.selectorLabels" . | nindent 8 }}
+    resources:
+      {{- toYaml .Values.resources | nindent 6 }}
   {{- with .Values.imagePullSecrets }}
     imagePullSecrets:
       {{- toYaml . | nindent 6 }}

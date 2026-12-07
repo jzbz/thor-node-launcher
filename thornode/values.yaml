@@ -180,6 +180,12 @@ global:
     busybox:
       tag: latest
       hash: caa382c432891547782ce7140fb3b7304613d3b0438834dce1cad68896ab110a
+    # cosmos-operator image for the containers the operator injects into the
+    # thornode pod (version-check, version-check-interval, healthcheck). Keep in
+    # sync with cosmos-operator/values.yaml and scripts/install-cosmos-operator.sh.
+    cosmosOperator:
+      tag: v0.25.0-rc10
+      hash: d612b32c298b89207a0a923627124c56b37a0acae0957f7b61428a8b95367073
 
 bifrost:
   # Default values for bifrost.

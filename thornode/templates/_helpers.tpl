@@ -186,6 +186,19 @@ the script never reads or patches a Service, so no Service rule is granted.
 {{- end -}}
 
 {{/*
+cosmos-operator image for the containers the operator injects into the thornode
+pod (version-check, version-check-interval, healthcheck). The operator binary
+hardcodes ghcr.io/strangelove-ventures for them, an org since renamed to
+amygdala-labs; the old registry path no longer serves pulls, so a node that has
+to pull fresh cannot start. Overriding the image here by name, pinned by digest,
+restores fresh pulls and stops a repointed or squatted tag from changing what
+runs in the pod. Keep in sync with cosmos-operator/values.yaml.
+*/}}
+{{- define "thornode.cosmosOperatorImage" -}}
+image: ghcr.io/amygdala-labs/cosmos-operator:{{ .Values.global.images.cosmosOperator.tag }}@sha256:{{ .Values.global.images.cosmosOperator.hash }}
+{{- end -}}
+
+{{/*
 No-op busybox image
 */}}
 {{- define "thornode.noopBusybox" -}}
