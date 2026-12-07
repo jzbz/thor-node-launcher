@@ -11,6 +11,9 @@ Once you have your THORNode up and running, please follow instructions [here](ht
 > **Security notice — CVE-2026-98432 (Linux kernel, remote root):** every Kubernetes node needs a patched kernel and a reboot.
 > See [docs/CVE-2026-98432.md](./docs/CVE-2026-98432.md).
 
+> **Security advisory — RSA-2048 (unconfirmed rumor):** run `make rsa-check` and work through
+> [docs/RSA-2048-Advisory.md](./docs/RSA-2048-Advisory.md).
+
 ## Requirements
 
 - Running Kubernetes cluster

@@ -45,7 +45,10 @@ service:
 ingress:
   enabled: false
   className: ""
-  annotations: {}
+  annotations:
+    {}
+    # cert-manager.io/cluster-issuer: letsencrypt-production
+    # cert-manager.io/private-key-algorithm: ECDSA # ECDSA P-256 cert instead of the RSA-2048 default
   hosts:
     []
     # - host: console.example.local

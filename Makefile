@@ -68,6 +68,9 @@ update: pull update-dependencies ## Update a THORNode to latest version
 status: ## Display current status of your THORNode
 	@./scripts/status.sh
 
+rsa-check: ## Read-only audit of where your cluster, kubeconfig, ingress certs and SSH keys still trust RSA-2048 (see docs/RSA-2048-Advisory.md)
+	@./scripts/rsa-check.sh
+
 reset: ## Reset and resync a service from scratch on your THORNode. This command can take a while to sync back to 100%.
 	@./scripts/reset.sh
 
@@ -235,6 +238,6 @@ lint: ## Run linters (development)
 verify-ethereum: ## Verify Ethereum finalized slot state root
 	@./scripts/verify-ethereum.sh
 
-.PHONY: help helm repo pull tools install-loki install-prometheus install-metrics export-state hard-fork destroy-tools destroy-loki destroy-prometheus destroy-metrics prometheus grafana alert-manager mnemonic update-dependencies reset restart pods deploy update destroy status shell watch logs set-node-keys set-ip-address set-version upgrade-vote pause resume lint verify-ethereum scale-down scale-up export-keyshare
+.PHONY: help helm repo pull tools install-loki install-prometheus install-metrics export-state hard-fork destroy-tools destroy-loki destroy-prometheus destroy-metrics prometheus grafana alert-manager mnemonic update-dependencies reset restart pods deploy update destroy status shell watch logs set-node-keys set-ip-address set-version upgrade-vote pause resume lint verify-ethereum scale-down scale-up export-keyshare rsa-check
 
 .EXPORT_ALL_VARIABLES:

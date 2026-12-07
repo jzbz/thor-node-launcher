@@ -158,6 +158,7 @@ grafana:
       {}
       # kubernetes.io/ingress.class: nginx
       # kubernetes.io/tls-acme: "true"
+      # cert-manager.io/private-key-algorithm: ECDSA # ECDSA P-256 cert instead of the RSA-2048 default
     labels: {}
     path: /
     hosts:

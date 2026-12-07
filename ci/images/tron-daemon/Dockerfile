@@ -11,8 +11,11 @@ RUN apt-get update && apt-get install --yes --no-install-recommends \
     wget=1.* \
     && rm -rf /var/lib/apt/lists/*
 
-RUN wget --progress=dot:giga -O - https://apt.corretto.aws/corretto.key |\
-    gpg --dearmor -o /usr/share/keyrings/corretto-keyring.gpg && \
+# Pin the Corretto repository key (RSA-4096) by checksum rather than trusting the HTTPS fetch.
+RUN wget --progress=dot:giga -O /tmp/corretto.key https://apt.corretto.aws/corretto.key && \
+    echo "6db32832d82839d368181ae730df7d642b0bff161277f0ab6023359d347cca6b  /tmp/corretto.key" | sha256sum -c && \
+    gpg --dearmor -o /usr/share/keyrings/corretto-keyring.gpg /tmp/corretto.key && \
+    rm /tmp/corretto.key && \
     echo "deb [signed-by=/usr/share/keyrings/corretto-keyring.gpg] https://apt.corretto.aws stable main" > /etc/apt/sources.list.d/corretto.list && \
     apt-get update && apt-get install --yes --no-install-recommends \
     java-1.8.0-amazon-corretto-jdk=1:8.442.* \

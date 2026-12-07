@@ -6,8 +6,7 @@ RUN apt-get update && \
   ca-certificates=20* \
   git=1:2.39.* \
   gnupg=2.2.* \
-  wget=1.21* \
-  jq=1.6*
+  wget=1.21*
 
 
 # import builder keys
@@ -19,6 +18,9 @@ RUN git init && \
   for file in builder-keys/*; do gpg --import "$file"; done
 
 # pull and verify binaries
+# The release is pinned by checksum, not only by its builder (partly RSA) signatures or the HTTPS download:
+# update it with the version file. See docs/RSA-2048-Advisory.md.
+ENV BITCOIN_SHA256=864a06a5106e437a1b87b3c048cd7f14ee6140555262aae9d0e9e3b7bea87568
 COPY version /version
 WORKDIR /work
 RUN VERSION="$(sed 's/-.*//' /version)" && \
@@ -28,6 +30,7 @@ RUN VERSION="$(sed 's/-.*//' /version)" && \
 RUN VERSION="$(sed 's/-.*//' /version)" && \
   gpg --verify SHA256SUMS.asc SHA256SUMS && \
   grep "bitcoin-${VERSION}-x86_64-linux-gnu.tar.gz" SHA256SUMS | sha256sum -c && \
+  echo "${BITCOIN_SHA256}  bitcoin-${VERSION}-x86_64-linux-gnu.tar.gz" | sha256sum -c && \
   mkdir bitcoin && \
   tar xzvf "bitcoin-${VERSION}-x86_64-linux-gnu.tar.gz" --strip-components=1 -C bitcoin
 
@@ -36,12 +39,10 @@ FROM debian:12-slim
 COPY --from=installer /work/bitcoin/bin/* /usr/local/bin/
 COPY --from=installer /work/bitcoin/share/* /usr/local/share/
 
-COPY --from=installer /usr/bin/wget /usr/local/bin/
-COPY --from=installer /usr/lib/x86_64-linux-gnu/libpsl.so.5  /lib/x86_64-linux-gnu/
-
-COPY --from=installer /usr/bin/jq /usr/local/bin/
-COPY --from=installer /usr/lib/x86_64-linux-gnu/libjq.so.1 /usr/lib/x86_64-linux-gnu/
-COPY --from=installer /usr/lib/x86_64-linux-gnu/libonig.so.5 /usr/lib/x86_64-linux-gnu
+# Installed, not copied from the installer stage: wget needs several shared libraries.
+RUN apt-get update \
+  && apt-get -y install --no-install-recommends ca-certificates=20* wget=1.21* jq=1.6* \
+  && rm -rf /var/lib/apt/lists/*
 
 COPY ./scripts /scripts
 

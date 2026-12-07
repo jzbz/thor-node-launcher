@@ -5,9 +5,7 @@ WORKDIR /work
 RUN apt-get update \
   && apt-get -y install --no-install-recommends \
   'ca-certificates=20250419*' \
-  'gnupg=2.4.7-21+deb13u*' \
   wget=1.25.0-2 \
-  'jq=1.7.1-6+deb13u*' \
   'libatomic1=14.2.0-19*'
 
 ENV BITCOIN_SHA256=23bbe9ff749136a9b832a2a59023ce76a5391322c1ea2f4f24b5b91f035081bc
@@ -30,12 +28,10 @@ COPY --from=installer /work/bitcoin/bin/* /usr/local/bin/
 COPY --from=installer /work/bitcoin/lib/* /usr/local/lib/
 COPY --from=installer /work/bitcoin/share/* /usr/local/share/
 
-COPY --from=installer /usr/bin/wget /usr/local/bin/
-COPY --from=installer /usr/lib/x86_64-linux-gnu/libpsl.so.5  /lib/x86_64-linux-gnu/
-
-COPY --from=installer /usr/bin/jq /usr/local/bin/
-COPY --from=installer /usr/lib/x86_64-linux-gnu/libjq.so.1 /usr/lib/x86_64-linux-gnu/
-COPY --from=installer /usr/lib/x86_64-linux-gnu/libonig.so.5 /usr/lib/x86_64-linux-gnu/
+# Installed, not copied from the installer stage: wget needs several shared libraries on trixie.
+RUN apt-get update \
+  && apt-get -y install --no-install-recommends ca-certificates=20* wget=1.25* jq=1.7* \
+  && rm -rf /var/lib/apt/lists/*
 
 # bitcoind >= 29.2.0 links libatomic.so.1, which debian:13-slim does not ship.
 COPY --from=installer /usr/lib/x86_64-linux-gnu/libatomic.so.1 /usr/lib/x86_64-linux-gnu/
