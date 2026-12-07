@@ -10,6 +10,17 @@ Liquify provides pruned snapshots created from a node recovered from statesync, 
 make restore-external-snapshot # select "liquify", then "mainnet-archive" or "mainnet-pruned"
 ```
 
+Liquify download URLs expire after 600 seconds. The script downloads in attempts of `SNAPSHOT_URL_REFRESH_SECS` seconds and gets a new signed URL before each attempt. After an attempt without progress, or a failure to get a URL, it waits 30 seconds. It stops after `SNAPSHOT_MAX_STALLS` consecutive attempts without progress, or after `SNAPSHOT_MAX_STALLS` consecutive failures to get a URL. Both are environment variables and are validated before the node is changed:
+
+- `SNAPSHOT_URL_REFRESH_SECS`: default 480, an integer from 60 to 599.
+- `SNAPSHOT_MAX_STALLS`: default 10, an integer from 1 to 9999. Increase it on a slow or unstable link.
+
+```bash
+SNAPSHOT_MAX_STALLS=20 make restore-external-snapshot
+```
+
+If the download stops, THORNode stays stopped and its data directory is already cleared. The script keeps the recover pod and the partial file. Run `make restore-external-snapshot` again and select the same snapshot type and height to resume. The script lists downloads of other snapshots left on the volume by earlier runs, and removes them only if you confirm. A file with the same name that belongs to another snapshot (for example the other type at the same height) is also removed only if you confirm. With `TC_NO_CONFIRM` set, these questions are answered no: nothing is removed, and a mismatched file stops the run.
+
 ### Managing Disk Utilization
 
 Since Thornode disk utilization will increase over time, at some point the volume will reach capacity. Just as the current practice to reset Binance and Ethereum daemons, the above recover can simply be run on an existing node to avoid manual increases in the PVC size. Active nodes should churn out before this recover, and then churn back in after - alternatively the PVC size can be manually increased until a convenient time to perform the recover and reset utilization.
