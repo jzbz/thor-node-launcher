@@ -164,9 +164,12 @@ prometheus:
 global:
   # Static public IP for this node's advertised P2P address. When set, the
   # external-ip.sh init writes it directly to the <name>-external-ip ConfigMap and
-  # skips all detection (LoadBalancer polling / NodePort node-IP lookup). This is
-  # the supported path when the gateway is disabled and a proxy fronts the node
-  # (see docs/Bring-Your-Own-Proxy.md). Empty = auto-detect (default).
+  # skips all detection (LoadBalancer polling). This is the supported path when the
+  # gateway is disabled and a proxy fronts the node (see docs/Bring-Your-Own-Proxy.md).
+  # Required when the advertised Service (the gateway's, if enabled) is type NodePort:
+  # there is no NodePort detection, so an empty IP is written without it (ip-init
+  # fails instead if the ConfigMap already holds a non-empty IP).
+  # Empty = auto-detect (default).
   externalIP: ""
   gateway:
     enabled: false

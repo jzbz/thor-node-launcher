@@ -55,7 +55,7 @@ nameOverride: ""
 fullnameOverride: ""
 
 service:
-  type: LoadBalancer # or ClusterIP for internal-only gateway
+  type: LoadBalancer # or ClusterIP for internal-only gateway; NodePort needs global.externalIP
   # Optional fixed NodePort per named port. Only emitted when set, so the default
   # (empty) is byte-identical to today (Kubernetes auto-assigns). Requires
   # service.type NodePort or LoadBalancer. Lets a fronting proxy DNAT to stable
@@ -147,8 +147,10 @@ affinity: {}
 
 global:
   # Static public IP; see the thornode chart's global.externalIP. When set,
-  # external-ip.sh writes it directly and skips LoadBalancer polling. Empty =
-  # auto-detect (default).
+  # external-ip.sh writes it directly and skips LoadBalancer polling. Required with
+  # service.type NodePort (no NodePort detection; an empty IP is written without it,
+  # or ip-init fails if the ConfigMap already holds a non-empty IP).
+  # Empty = auto-detect (default).
   externalIP: ""
   images:
     alpineK8s:

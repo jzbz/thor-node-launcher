@@ -404,7 +404,10 @@ the node with your own proxy (e.g. a VPS) and set the advertised IP with
 `global.externalIP` — either disable the `gateway` and DNAT to the node's NodePorts
 (pin them with `service.nodePort`), or keep the `gateway` for API-surface restriction
 and rate-limit at the proxy edge. See
-[Bring-Your-Own-Proxy.md](./docs/Bring-Your-Own-Proxy.md).
+[Bring-Your-Own-Proxy.md](./docs/Bring-Your-Own-Proxy.md). `global.externalIP` is
+required whenever the advertised Service is `NodePort`: there is no NodePort IP
+detection. Without it an empty IP is written, or ip-init fails if the ConfigMap
+already holds a non-empty IP (it never blanks one).
 
 ### Optional services
 

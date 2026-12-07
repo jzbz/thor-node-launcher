@@ -49,6 +49,9 @@ global:
   # The proxy's public IP. Written to the <name>-external-ip ConfigMap and
   # advertised as this node's P2P address (see `make set-ip-address`). Also
   # short-circuits ip-init's external-ip.sh so it never polls a LoadBalancer.
+  # Required when the advertised Service (the gateway's, if global.gateway.enabled)
+  # is NodePort: external-ip.sh does no NodePort detection and writes an empty IP
+  # without it (or fails, if the ConfigMap already holds a non-empty IP).
   externalIP: 203.0.113.10
 ```
 
@@ -201,6 +204,11 @@ so there is no in-cluster LoadBalancer to provision.
 # Do not deploy the in-cluster gateway; the proxy fronts inbound instead.
 gateway:
   enabled: false
+# Also point ip-init at thornode's and bifrost's own Services rather than the
+# absent gateway Service (merge into the global: block above).
+global:
+  gateway:
+    enabled: false
 
 thornode:
   service:

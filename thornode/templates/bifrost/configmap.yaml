@@ -13,57 +13,6 @@ data:
     {{- regexReplaceAll "(?m)^ +$" $entrypoint "" }}
 
   external-ip.sh: |
-    #!/bin/bash
-    # ./external-ip.sh <host_network> <service_name> <config_map>
-    #
-    # Script to extract external ip from a service:
-    # If host network returns public ip of the node
-    # If LoadBalancer returns external IP either directly or from hostname
-    # If ClusterIP return service IP
-    # If NodePort returns node IP
-
-    HOST_NETWORK=$1
-    SERVICE=$2
-    CONFIGMAP=$3
-
-    {{- if .Values.global.externalIP }}
-    # Static external IP provided via global.externalIP: use it directly and skip
-    # detection. Required when the gateway LoadBalancer is disabled (the LoadBalancer
-    # branch below polls forever otherwise) and for bare-metal / single-node clusters.
-    external_ip="{{ .Values.global.externalIP }}"
-    {{- else }}
-    if [ "$HOST_NETWORK" = "true" ]; then
-      external_ip=$(curl -s https://whatismyip.akamai.com)
-    else
-      type=$(kubectl get svc "$SERVICE" -o jsonpath='{.spec.type}')
-      external_ip=""
-
-      if [ "$type" = "ClusterIP" ]; then
-        external_ip=$(kubectl get svc "$SERVICE" -o jsonpath='{.spec.clusterIP}')
-      elif [ "$type" = "NodePort" ]; then
-        external_ip=$(kubectl get nodes --selector=kubernetes.io/role!=master -o jsonpath='{.items[0].status.addresses[?(@.type=="ExternalIP")].address}')
-        # Bare-metal / single-node clusters often expose no ExternalIP on the node;
-        # fall back to InternalIP so the daemon gets a usable address instead of "".
-        if [ -z "$external_ip" ]; then
-          external_ip=$(kubectl get nodes --selector=kubernetes.io/role!=master -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
-        fi
-      elif [ "$type" = "LoadBalancer" ]; then
-        # Hack TODO remove when this is fixed here https://github.com/kubernetes/kubernetes/issues/82595
-        kubectl annotate svc "$SERVICE" service.beta.kubernetes.io/aws-load-balancer-cross-zone-load-balancing-enabled=false --overwrite
-        sleep 5
-        kubectl annotate svc "$SERVICE" service.beta.kubernetes.io/aws-load-balancer-cross-zone-load-balancing-enabled=true --overwrite
-
-        while [ -z "$external_ip" ]; do
-          echo "Waiting for load balancer external endpoint..."
-          external_ip=$(kubectl get svc "$SERVICE" -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
-          if [ -z "$external_ip" ]; then
-            hostname=$(kubectl get svc "$SERVICE" -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
-            [ -n "$hostname" ] && external_ip=$(getent ahostsv4 "$hostname" | awk '{print $1}' | sort -u | head -1)
-          fi
-          [ -z "$external_ip" ] && sleep 10
-        done
-      fi
-    fi
-    {{- end }}
-
-    kubectl create configmap "$CONFIGMAP" --from-literal=externalIP="$external_ip" --dry-run=client -o yaml | kubectl apply -f -
+    {{- /* nindent would turn the script's blank lines into whitespace-only lines, which yamllint rejects */ -}}
+    {{- $externalIpScript := include "thornode.externalIpScript" . | nindent 4 }}
+    {{- regexReplaceAll "(?m)^ +$" $externalIpScript "" }}

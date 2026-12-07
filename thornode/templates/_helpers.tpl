@@ -425,6 +425,117 @@ exec "$@"
 {{- end -}}
 
 {{/*
+external-ip.sh for the thornode and bifrost init-external-ip containers. The
+gateway chart keeps an identical copy in gateway/templates/configmap.yaml;
+scripts/test-external-ip.py checks that the three rendered scripts match.
+*/}}
+{{- define "thornode.externalIpScript" -}}
+#!/bin/bash
+# ./external-ip.sh <host_network> <service_name> <config_map>
+#
+# Script to extract external ip from a service:
+# If host network returns public ip of the node
+# If LoadBalancer returns external IP either directly or from hostname
+# If ClusterIP return service IP
+# If NodePort requires global.externalIP
+#
+# A detected IP is applied to the ConfigMap. An empty result (NodePort without
+# global.externalIP) never replaces a stored IP: it is written only where the
+# ConfigMap or its externalIP key does not exist yet, and the script fails
+# rather than blank a non-empty IP. A failed Service lookup also fails.
+
+HOST_NETWORK=$1
+SERVICE=$2
+CONFIGMAP=$3
+
+# Record an empty externalIP without overwriting anything: create the ConfigMap
+# if it is absent, add the key under a resourceVersion precondition if only the
+# key is missing, and otherwise leave it alone. A concurrent writer (such as
+# another revision's init container during a rollout) makes the create or patch
+# fail; re-read and decide again.
+record_empty_ip() {
+  for _ in 1 2 3; do
+    # <resourceVersion>/<externalIP>/<data map>; empty when the ConfigMap is absent.
+    if ! state=$(kubectl get configmap "$CONFIGMAP" --ignore-not-found -o jsonpath='{.metadata.resourceVersion}/{.data.externalIP}/{.data}'); then
+      echo "external-ip.sh: could not read configmap $CONFIGMAP; not writing it." >&2
+      return 1
+    fi
+    if [ -z "$state" ]; then
+      out=$(kubectl create configmap "$CONFIGMAP" --from-literal=externalIP= 2>&1) && return 0
+      case "$out" in *AlreadyExists*) continue ;; esac
+      echo "external-ip.sh: could not create configmap $CONFIGMAP: $out" >&2
+      return 1
+    fi
+    rv=${state%%/*}
+    rest=${state#*/}
+    current=${rest%%/*}
+    data=${rest#*/}
+    if [ -n "$current" ]; then
+      echo "external-ip.sh: no IP to advertise for service $SERVICE; refusing to replace externalIP=$current in $CONFIGMAP with an empty IP. Set global.externalIP to the public IP that forwards to its NodePorts." >&2
+      return 1
+    fi
+    case "$data" in *'"externalIP"'*) return 0 ;; esac
+    out=$(kubectl patch configmap "$CONFIGMAP" --type=merge -p "{\"metadata\":{\"resourceVersion\":\"$rv\"},\"data\":{\"externalIP\":\"\"}}" 2>&1) && return 0
+    case "$out" in *Conflict*) continue ;; esac
+    echo "external-ip.sh: could not add externalIP to configmap $CONFIGMAP: $out" >&2
+    return 1
+  done
+  echo "external-ip.sh: configmap $CONFIGMAP kept changing; not writing it." >&2
+  return 1
+}
+
+{{- if .Values.global.externalIP }}
+# Static external IP provided via global.externalIP: use it directly and skip
+# detection. Required when the gateway LoadBalancer is disabled (the LoadBalancer
+# branch below polls forever otherwise) and for bare-metal / single-node clusters.
+external_ip="{{ .Values.global.externalIP }}"
+{{- else }}
+external_ip=""
+if [ "$HOST_NETWORK" = "true" ]; then
+  external_ip=$(curl -s https://whatismyip.akamai.com)
+else
+  if ! type=$(kubectl get svc "$SERVICE" -o jsonpath='{.spec.type}') || [ -z "$type" ]; then
+    echo "external-ip.sh: could not read the type of service $SERVICE; not writing $CONFIGMAP." >&2
+    exit 1
+  fi
+
+  if [ "$type" = "ClusterIP" ]; then
+    external_ip=$(kubectl get svc "$SERVICE" -o jsonpath='{.spec.clusterIP}')
+  elif [ "$type" = "NodePort" ]; then
+    # No detection for NodePort: peers dial the standard ports, not the NodePorts
+    # (30000-32767), so a node IP only works behind whatever forwards one to the
+    # other, and only the operator knows that IP. (Nodes are cluster-scoped too,
+    # so this pod's namespaced Role could not list them anyway.)
+    echo "external-ip.sh: service $SERVICE is type NodePort; set global.externalIP to the public IP that forwards to its NodePorts." >&2
+  elif [ "$type" = "LoadBalancer" ]; then
+    # Hack TODO remove when this is fixed here https://github.com/kubernetes/kubernetes/issues/82595
+    kubectl annotate svc "$SERVICE" service.beta.kubernetes.io/aws-load-balancer-cross-zone-load-balancing-enabled=false --overwrite
+    sleep 5
+    kubectl annotate svc "$SERVICE" service.beta.kubernetes.io/aws-load-balancer-cross-zone-load-balancing-enabled=true --overwrite
+
+    while [ -z "$external_ip" ]; do
+      echo "Waiting for load balancer external endpoint..."
+      external_ip=$(kubectl get svc "$SERVICE" -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+      if [ -z "$external_ip" ]; then
+        hostname=$(kubectl get svc "$SERVICE" -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+        [ -n "$hostname" ] && external_ip=$(getent ahostsv4 "$hostname" | awk '{print $1}' | sort -u | head -1)
+      fi
+      [ -z "$external_ip" ] && sleep 10
+    done
+  fi
+fi
+{{- end }}
+
+if [ -z "$external_ip" ]; then
+  record_empty_ip || exit 1
+  echo "external-ip.sh: $CONFIGMAP has an empty externalIP." >&2
+  exit 0
+fi
+
+kubectl create configmap "$CONFIGMAP" --from-literal=externalIP="$external_ip" --dry-run=client -o yaml | kubectl apply -f -
+{{- end -}}
+
+{{/*
 RPC Port
 */}}
 {{- define "thornode.rpc" -}}
