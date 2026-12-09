@@ -285,6 +285,17 @@ bifrost:
     # BIFROST_CHAINS_BASE_AUTHORIZATION_BEARER: <enter RPC Bearer token if applicable>
     # BIFROST_CHAINS_BASE_USERNAME: <enter RPC username if BasicAuth applicable>
     # BIFROST_CHAINS_BASE_PASSWORD: <enter RPC password if BasicAuth applicable>
+    # Receipt history for refund funding proofs (bifrost >= 3.22.0). The base-daemon "full"
+    # snapshot prunes receipts after ~10k blocks (~34 min), so a refund of an older deposit is
+    # held until its block receipts are fetched from an archive endpoint. Bifrost only calls
+    # eth_getBlockReceipts / eth_getTransactionReceipt here, only after its own node fails, and
+    # accepts the answer only if it matches the receipts root of its own block header.
+    # Verified alternatives (2026-12-09): https://base.gateway.tenderly.co,
+    # https://base.rpc.sentio.xyz, https://base.drpc.org (rate limited at ~5 req/s).
+    # Note that a held refund's block or transaction hash is sent to this third party from
+    # the node's own egress IP. To contact no third party, comment this line out (refunds of
+    # pruned deposits are then held until the receipts are available locally).
+    BIFROST_CHAINS_BASE_BLOCK_SCANNER_REFUND_HISTORY_RPC_HOST: https://mainnet.base.org
 
     # XRP
     BIFROST_CHAINS_XRP_DISABLED: "false"
