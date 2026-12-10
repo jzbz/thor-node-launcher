@@ -4,6 +4,7 @@ set -euo pipefail
 # yamllint's PyYAML dependency is also used by these rendered-chart checks.
 python3 scripts/test-xmr-signer.py
 python3 scripts/test-rbac-and-egress.py
+python3 scripts/test-network-policies.py
 # external-ip.sh (gateway, thornode, bifrost) against a mock kubectl.
 python3 scripts/test-external-ip.py
 

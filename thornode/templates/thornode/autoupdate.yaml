@@ -49,6 +49,9 @@ spec:
     spec:
       backoffLimit: 2
       template:
+        metadata:
+          labels:
+            {{- include "thornode.autoupdateSelectorLabels" . | nindent 12 }}
         spec:
           restartPolicy: Never
           serviceAccountName: {{ include "thornode.fullname" . }}-autoupdate

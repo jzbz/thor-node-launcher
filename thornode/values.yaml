@@ -128,6 +128,15 @@ serviceAccount:
   # account that automounts. Other containers the operator adds would, so set
   # automountServiceAccountToken: false on your own account too.
 
+networkPolicy:
+  # Opt-in Ingress/Egress NetworkPolicy (or set global.networkPolicy.enabled=true).
+  enabled: false
+  # Namespace cosmos-operator runs in; it must reach the RPC port to track block height.
+  cosmosOperatorNamespace: cosmos-operator-system
+  # Optional extra egress rules (standard Kubernetes NetworkPolicyEgressRule list)
+  # for custom state-sync endpoints or private-network peers on non-standard ports.
+  extraEgress: []
+
 priorityClassName: ""
 
 podSecurityContext:
@@ -432,6 +441,13 @@ bifrost:
     # and the bifrost pod also sets it, so only init-external-ip, which mounts
     # it explicitly, holds the account's token. Containers in the pod share its
     # network, so this limits credentials, not network access to the API.
+
+  networkPolicy:
+    # Opt-in Ingress/Egress NetworkPolicy (or set global.networkPolicy.enabled=true).
+    enabled: false
+    # Optional extra egress rules (standard Kubernetes NetworkPolicyEgressRule list)
+    # for VPC/Tailscale-hosted daemons or external RPC providers on non-443 ports.
+    extraEgress: []
 
   priorityClassName: ""
 

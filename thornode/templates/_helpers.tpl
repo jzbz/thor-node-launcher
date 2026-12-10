@@ -50,6 +50,15 @@ thornode-name: {{ .Release.Name }}
 {{- end -}}
 
 {{/*
+Autoupdate CronJob pod labels. No app-name, so thornode Service and
+NetworkPolicy selectors never pick up the Job pods.
+*/}}
+{{- define "thornode.autoupdateSelectorLabels" -}}
+app.kubernetes.io/component: autoupdate
+thornode-name: {{ .Release.Name }}
+{{- end -}}
+
+{{/*
 Create the name of the service account to use
 */}}
 {{- define "thornode.serviceAccountName" -}}

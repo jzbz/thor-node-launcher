@@ -1,0 +1,196 @@
+{{- $npEnabled := .Values.networkPolicy.enabled -}}
+{{- if and (not $npEnabled) .Values.global .Values.global.networkPolicy -}}
+{{- $npEnabled = .Values.global.networkPolicy.enabled -}}
+{{- end -}}
+{{- if $npEnabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "thornode.fullname" . }}
+  labels:
+    {{- include "thornode.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "thornode.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Allow gateway proxy to reach P2P, RPC, API, and gRPC.
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: gateway
+      ports:
+        - protocol: TCP
+          port: {{ include "thornode.p2p" . }}
+        - protocol: TCP
+          port: {{ include "thornode.rpc" . }}
+        - protocol: TCP
+          port: {{ .Values.service.port.api }}
+        - protocol: TCP
+          port: {{ include "thornode.grpc" . }}
+    # Allow bifrost in this namespace to reach RPC, API, gRPC, and ebifrost.
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "bifrost.selectorLabels" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ include "thornode.rpc" . }}
+        - protocol: TCP
+          port: {{ .Values.service.port.api }}
+        - protocol: TCP
+          port: {{ include "thornode.grpc" . }}
+        - protocol: TCP
+          port: {{ include "thornode.ebifrost" . }}
+    # Allow midgard (same or other namespace) to reach RPC and API.
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: midgard
+          namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: {{ include "thornode.rpc" . }}
+        - protocol: TCP
+          port: {{ .Values.service.port.api }}
+    # Allow sibling thornode instances across namespaces (e.g. custom stagenet peers).
+    - from:
+        - podSelector:
+            matchLabels:
+              app-name: thornode
+          namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: {{ include "thornode.p2p" . }}
+        - protocol: TCP
+          port: {{ include "thornode.rpc" . }}
+        - protocol: TCP
+          port: {{ .Values.service.port.api }}
+    # Allow cosmos-operator to poll CometBFT /status (RPC) and its injected healthcheck
+    # sidecar; height-based `versions` image swaps depend on the operator seeing the height.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.cosmosOperatorNamespace | default "cosmos-operator-system" }}
+      ports:
+        - protocol: TCP
+          port: {{ include "thornode.rpc" . }}
+        - protocol: TCP
+          port: 1251
+    {{- if and .Values.autoupdate.enabled (eq .Values.type "fullnode") }}
+    # Allow fullnode autoupdate CronJob to query upgrade proposals.
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "thornode.autoupdateSelectorLabels" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.service.port.api }}
+    {{- end }}
+    {{- if .Values.prometheus.enabled }}
+    # Allow Prometheus scraping of CometBFT metrics.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.prometheus.namespace }}
+      ports:
+        - protocol: TCP
+          port: 26660
+    {{- end }}
+    {{- if or (not .Values.global.gateway.enabled) (ne "ClusterIP" (default "ClusterIP" .Values.service.type)) }}
+    # Direct exposure when gateway is disabled or the Service is exposed externally (NodePort / LoadBalancer / BYO proxy).
+    - ports:
+        - protocol: TCP
+          port: {{ include "thornode.p2p" . }}
+        - protocol: TCP
+          port: {{ include "thornode.rpc" . }}
+        - protocol: TCP
+          port: {{ .Values.service.port.api }}
+        - protocol: TCP
+          port: {{ include "thornode.grpc" . }}
+    {{- end }}
+  egress:
+    # DNS resolution
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Istio control plane
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: istio-system
+      ports:
+        - protocol: TCP
+          port: 15012
+    # Sibling thornode peers in other namespaces (e.g. custom stagenet / init-peer).
+    - to:
+        - podSelector:
+            matchLabels:
+              app-name: thornode
+          namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: {{ include "thornode.p2p" . }}
+        - protocol: TCP
+          port: {{ include "thornode.rpc" . }}
+        - protocol: TCP
+          port: {{ .Values.service.port.api }}
+    # Peer validator gateways in any namespace (multi-validator clusters where
+    # LoadBalancer VIP traffic short-circuits to pod IPs).
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: gateway
+          namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: {{ include "thornode.p2p" . }}
+        - protocol: TCP
+          port: {{ include "thornode.rpc" . }}
+        - protocol: TCP
+          port: {{ .Values.service.port.api }}
+    # Kubernetes API access for ip-init and cosmos-operator version-check containers
+    # (excluding link-local).
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 169.254.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 6443
+    # Public internet egress restricted to CometBFT P2P, seed/state-sync RPC/API, and HTTPS.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+              - 100.64.0.0/10
+      ports:
+        - protocol: TCP
+          port: {{ include "thornode.p2p" . }}
+        - protocol: TCP
+          port: {{ include "thornode.rpc" . }}
+        - protocol: TCP
+          port: {{ .Values.service.port.api }}
+        - protocol: TCP
+          port: 443
+        {{- if .Values.statesync.auto }}
+        # Default mainnet auto_state_sync peer (thor-statesync-1.liquify.com:17146).
+        - protocol: TCP
+          port: 17146
+        {{- end }}
+    {{- with .Values.networkPolicy.extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}

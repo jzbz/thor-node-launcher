@@ -99,6 +99,10 @@ serviceAccount:
   # If not set and create is true, a name is generated using the fullname template
   name:
 
+networkPolicy:
+  # Opt-in Ingress/Egress NetworkPolicy (or set global.networkPolicy.enabled=true).
+  enabled: false
+
 ingress:
   enabled: false
   annotations:

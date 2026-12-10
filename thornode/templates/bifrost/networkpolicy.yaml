@@ -1,0 +1,192 @@
+{{- $npEnabled := .Values.bifrost.networkPolicy.enabled -}}
+{{- if and (not $npEnabled) .Values.global .Values.global.networkPolicy -}}
+{{- $npEnabled = .Values.global.networkPolicy.enabled -}}
+{{- end -}}
+{{- if and .Values.bifrost.enabled $npEnabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "bifrost.fullname" . }}
+  labels:
+    {{- include "bifrost.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "bifrost.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Allow gateway proxy to reach Bifrost TSS P2P and health/status HTTP API.
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: gateway
+      ports:
+        - protocol: TCP
+          port: {{ .Values.bifrost.service.port.p2p }}
+        - protocol: TCP
+          port: {{ .Values.bifrost.service.port.http }}
+    # Allow eRPC look-ahead prefetch sidecar (same or shared namespace) to poll /status/scanner.
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: erpc
+          namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.bifrost.service.port.http }}
+    {{- if .Values.prometheus.enabled }}
+    # Allow Prometheus scraping of Bifrost metrics.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.prometheus.namespace }}
+      ports:
+        - protocol: TCP
+          port: 9000
+    {{- end }}
+    {{- if or (not .Values.global.gateway.enabled) (ne "ClusterIP" (default "ClusterIP" .Values.bifrost.service.type)) }}
+    # Direct exposure when gateway is disabled or the Service is exposed externally (NodePort / LoadBalancer / BYO proxy).
+    - ports:
+        - protocol: TCP
+          port: {{ .Values.bifrost.service.port.p2p }}
+        - protocol: TCP
+          port: {{ .Values.bifrost.service.port.http }}
+    {{- end }}
+  egress:
+    # DNS resolution
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Istio control plane
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: istio-system
+      ports:
+        - protocol: TCP
+          port: 15012
+    # Local thornode API, RPC, gRPC, and ebifrost.
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "thornode.selectorLabels" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.service.port.api }}
+        - protocol: TCP
+          port: {{ include "thornode.rpc" . }}
+        - protocol: TCP
+          port: {{ include "thornode.grpc" . }}
+        - protocol: TCP
+          port: {{ include "thornode.ebifrost" . }}
+    # In-cluster chain daemons (same namespace or shared daemons namespace).
+    - to:
+        - podSelector:
+            matchLabels:
+              network-policy: external-egress-only
+          namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 8332  # btc / bch
+        - protocol: TCP
+          port: 9332  # ltc
+        - protocol: TCP
+          port: 22555 # doge
+        - protocol: TCP
+          port: 8545  # eth / bsc / base / tron json-rpc
+        - protocol: TCP
+          port: 8555  # tron solidity json-rpc
+        - protocol: TCP
+          port: 8090  # tron http api
+        - protocol: TCP
+          port: 8091  # tron solidity http api
+        - protocol: TCP
+          port: 50051 # tron grpc
+        - protocol: TCP
+          port: 9650  # avax
+        - protocol: TCP
+          port: 51234 # xrp
+        - protocol: TCP
+          port: 8232  # zcash
+        - protocol: TCP
+          port: 18081 # monero daemon rpc
+        - protocol: TCP
+          port: 18082 # monero wallet rpc
+        - protocol: TCP
+          port: 7007  # cardano n2c
+        - protocol: TCP
+          port: 30003 # ton lite
+    # In-cluster gaia-daemon (CosmosFullNode without external-egress-only label).
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: gaia-daemon
+          namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 26657
+        - protocol: TCP
+          port: 9090
+    # Optional in-cluster eRPC proxy for Base (same or shared namespace).
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: erpc
+          namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 4000
+    # Peer validator gateways in any namespace (multi-validator clusters where
+    # LoadBalancer VIP traffic short-circuits to pod IPs, or custom stagenet peers).
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: gateway
+          namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.bifrost.service.port.p2p }}
+        - protocol: TCP
+          port: {{ .Values.bifrost.service.port.http }}
+    # Kubernetes API access for init-external-ip (excluding link-local).
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 169.254.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 6443
+    # Public internet egress restricted to peer TSS P2P (5040), peer bootstrap /p2pid (6040),
+    # HTTPS (443) for external chain RPC providers and enshrined oracle feeds, and WebSocket
+    # oracle feeds (OKX 8443, Binance 9443).
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+              - 100.64.0.0/10
+      ports:
+        - protocol: TCP
+          port: {{ .Values.bifrost.service.port.p2p }}
+        - protocol: TCP
+          port: {{ .Values.bifrost.service.port.http }}
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 8443
+        - protocol: TCP
+          port: 9443
+    {{- with .Values.bifrost.networkPolicy.extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}

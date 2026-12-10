@@ -1,0 +1,173 @@
+{{- $npEnabled := .Values.networkPolicy.enabled -}}
+{{- if and (not $npEnabled) .Values.global .Values.global.networkPolicy -}}
+{{- $npEnabled = .Values.global.networkPolicy.enabled -}}
+{{- end -}}
+{{- if $npEnabled }}
+# Restrict ingress to chain daemons: RPC/API/gRPC ports are reachable only from
+# bifrost (same-namespace or cross-namespace shared-daemon topologies), L1 ports
+# from l1-access consumers, metrics from prometheus-system, and P2P from peers.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: daemon-ingress-restricted
+spec:
+  podSelector:
+    matchLabels:
+      network-policy: external-egress-only
+  policyTypes:
+    - Ingress
+  ingress:
+    # Allow bifrost (in this or any validator namespace) to reach daemon RPC/API/gRPC ports.
+    - from:
+        - podSelector:
+            matchLabels:
+              app-name: bifrost
+          namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 8332  # btc / bch
+        - protocol: TCP
+          port: 9332  # ltc
+        - protocol: TCP
+          port: 22555 # doge
+        - protocol: TCP
+          port: 8545  # eth / bsc / base / tron json-rpc
+        - protocol: TCP
+          port: 8555  # tron solidity json-rpc
+        - protocol: TCP
+          port: 8090  # tron http api
+        - protocol: TCP
+          port: 8091  # tron solidity http api
+        - protocol: TCP
+          port: 50051 # tron grpc
+        - protocol: TCP
+          port: 9650  # avax
+        - protocol: TCP
+          port: 51234 # xrp
+        - protocol: TCP
+          port: 8232  # zcash
+        - protocol: TCP
+          port: 18081 # monero daemon rpc
+        - protocol: TCP
+          port: 18082 # monero wallet rpc
+        - protocol: TCP
+          port: 7007  # cardano n2c
+        - protocol: TCP
+          port: 30003 # ton lite
+    # Allow eRPC caching proxy (same or shared namespace) to reach EVM JSON-RPC (e.g. base-daemon).
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: erpc
+          namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 8545
+    # Allow cross-namespace L1 consumers (e.g. base-daemon) to reach ethereum-daemon.
+    - from:
+        - podSelector:
+            matchLabels:
+              network-policy/l1-access: "true"
+          namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 8545
+        - protocol: TCP
+          port: 3500
+    # Allow Prometheus scraping of daemon metrics/health endpoints.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: prometheus-system
+      ports:
+        - protocol: TCP
+          port: 6060
+        - protocol: TCP
+          port: 7300
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 9999
+    # Allow inbound P2P peer traffic for chain daemons.
+    - ports:
+        - protocol: TCP
+          port: 8333  # btc / bch p2p
+        - protocol: TCP
+          port: 9333  # ltc p2p
+        - protocol: TCP
+          port: 22556 # doge p2p
+        - protocol: TCP
+          port: 30303 # eth / bsc / base p2p
+        - protocol: UDP
+          port: 30303 # eth / bsc / base discovery
+        - protocol: TCP
+          port: 9222  # base consensus p2p
+        - protocol: UDP
+          port: 9222  # base consensus p2p
+        - protocol: TCP
+          port: 9651  # avax p2p
+        - protocol: TCP
+          port: 51235 # xrp p2p
+        - protocol: TCP
+          port: 18888 # tron p2p
+        - protocol: UDP
+          port: 18888 # tron p2p
+        - protocol: TCP
+          port: 8233  # zcash p2p
+        - protocol: TCP
+          port: 18080 # monero p2p
+        - protocol: TCP
+          port: 3001  # cardano n2n
+        - protocol: TCP
+          port: 30001 # ton p2p
+        - protocol: UDP
+          port: 30001 # ton p2p
+---
+# Restrict ingress to gaia-daemon (CosmosFullNode pods carry app.kubernetes.io/name=gaia-daemon
+# rather than network-policy=external-egress-only because version-check containers need K8s API egress).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gaia-daemon-ingress-restricted
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: gaia-daemon
+  policyTypes:
+    - Ingress
+  ingress:
+    # Allow bifrost (in this or any validator namespace) to reach Gaia RPC and gRPC.
+    - from:
+        - podSelector:
+            matchLabels:
+              app-name: bifrost
+          namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 26657
+        - protocol: TCP
+          port: 9090
+    # Allow cosmos-operator to poll CometBFT /status (RPC) and its injected healthcheck
+    # sidecar; height-based `versions` image swaps depend on the operator seeing the height.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.cosmosOperatorNamespace | default "cosmos-operator-system" }}
+      ports:
+        - protocol: TCP
+          port: 26657
+        - protocol: TCP
+          port: 1251
+    # Allow Prometheus scraping of CometBFT metrics.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: prometheus-system
+      ports:
+        - protocol: TCP
+          port: 26660
+    # Allow inbound CometBFT P2P peer traffic.
+    - ports:
+        - protocol: TCP
+          port: 26656
+{{- end }}

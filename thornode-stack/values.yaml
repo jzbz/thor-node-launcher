@@ -1,5 +1,9 @@
 global:
   net: mainnet
+  networkPolicy:
+    # Opt-in workload Ingress/Egress NetworkPolicies for gateway, thornode,
+    # bifrost, and chain daemons. Set true to enable stack-wide.
+    enabled: false
   gateway:
     enabled: true
     name: gateway

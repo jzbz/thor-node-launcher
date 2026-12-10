@@ -1,4 +1,9 @@
+# Default values for common.
 networkPolicy:
+  # Opt-in ingress isolation for chain daemons (or set global.networkPolicy.enabled=true).
+  enabled: false
+  # Namespace cosmos-operator runs in; it must reach gaia-daemon's RPC and healthcheck ports.
+  cosmosOperatorNamespace: cosmos-operator-system
   # Resolver CIDRs allowed for TCP/53 egress from external-egress-only pods, in
   # addition to kube-system kube-dns pods. Defaults to NodeLocal DNSCache;
   # clusters using GKE Cloud DNS without NodeLocal DNSCache can set
