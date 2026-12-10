@@ -22,9 +22,9 @@ data:
       local info height target_height behind
       local max_blocks_behind={{ .Values.maxBlocksBehind | default 30 }}
 
-      if ! info=$(curl -s -X POST http://127.0.0.1:{{ .Values.service.port.rpc }}/json_rpc \
-        -H "Content-Type: application/json" \
-        -d '{"jsonrpc":"2.0","id":"0","method":"get_info"}' 2>&1); then
+      if ! info=$(wget -q -O - http://127.0.0.1:{{ .Values.service.port.rpc }}/json_rpc \
+        --header "Content-Type: application/json" \
+        --post-data '{"jsonrpc":"2.0","id":"0","method":"get_info"}' 2>&1); then
         log "ERROR: Failed to get node info: $info"
         return 1
       fi

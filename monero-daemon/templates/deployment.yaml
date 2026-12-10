@@ -102,6 +102,9 @@ spec:
             {{- with .Values.wallet.extraArgs }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
+          env:
+            - name: RPC_EXPOSE_UNAUTHENTICATED
+              value: "1"
           ports:
             - name: wallet
               containerPort: {{ .Values.service.port.wallet }}
