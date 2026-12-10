@@ -37,7 +37,7 @@ ARG XRPLF_SIGNING_FINGERPRINT=B655416741221F780FBCFBC9AA84D41A11D29FA9
 RUN set -eu \
   && VERSION="$(sed 's/-.*//' </version)" \
   && apt-get update -y \
-  && apt-get install --no-install-recommends -y ca-certificates=20* gnupg=2.4.* \
+  && apt-get install --no-install-recommends -y ca-certificates=20* gnupg=2.4.* curl=8.* \
   # verify the vendored key: exactly one public key, with the expected fingerprint
   && gpg --batch --show-keys --with-colons /tmp/xrplf.asc > /tmp/keys.txt \
   && [ "$(grep -c '^pub:' /tmp/keys.txt)" = "1" ] \
@@ -51,6 +51,19 @@ RUN set -eu \
   # is the only thing to bump; fail loudly if the repo has no matching build
   && XRPLD_DEB="$(apt-cache madison xrpld | awk -v v="$VERSION" '$3 ~ ("^" v "(-|$)") {print $3; exit}')" \
   && { [ -n "$XRPLD_DEB" ] || { echo "no xrpld deb matching ${VERSION} in packages.xrplf.org"; exit 1; }; } \
+  # packages.xrplf.org sits behind Cloudflare, and an edge can keep serving a stale 404
+  # for a freshly published .deb long after the origin has it (XRPLF/rippled#8904; GitLab
+  # runners hit such an edge for 3.5.0-1). The signed index that apt just verified carries
+  # the .deb's path and SHA256, so fetch the file with a cache-busting query string, check
+  # it against that hash and put it in apt's archive cache, where apt checks it again and
+  # installs it without asking the repo: same trust chain, different cache key.
+  && XRPLD_FILE="$(apt-cache show "xrpld=${XRPLD_DEB}" | awk '/^Filename:/ {print $2; exit}')" \
+  && XRPLD_SHA256="$(apt-cache show "xrpld=${XRPLD_DEB}" | awk '/^SHA256:/ {print $2; exit}')" \
+  && [ -n "$XRPLD_FILE" ] && [ "${#XRPLD_SHA256}" = "64" ] \
+  && XRPLD_CACHED="/var/cache/apt/archives/$(basename "$XRPLD_FILE")" \
+  && curl -fsSL --retry 3 --retry-all-errors -o "$XRPLD_CACHED" \
+       "https://packages.xrplf.org/repository/deb-stable/${XRPLD_FILE}?cb=$(date +%s)" \
+  && echo "${XRPLD_SHA256}  ${XRPLD_CACHED}" | sha256sum -c - \
   && apt-get install --no-install-recommends -y "xrpld=${XRPLD_DEB}" \
   # rippled -> xrpld drop-in for the chart's command + probe/ready scripts
   && ln -sf "$(command -v xrpld)" /usr/local/bin/rippled \
@@ -61,9 +74,9 @@ RUN set -eu \
   # provenance/version assertion: build fails if the installed binary isn't $VERSION
   && rippled --version | grep -F "$VERSION" \
   # ca-certificates stays (xrpld fetches [validator_list_sites] over HTTPS); drop gnupg
-  && apt-get purge -y gnupg \
+  && apt-get purge -y gnupg curl \
   && apt-get autoremove -y \
-  && rm -rf /var/lib/apt/lists/* /tmp/xrplf.asc /tmp/keys.txt
+  && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb /tmp/xrplf.asc /tmp/keys.txt
 
 # The Helm chart drives the process (`command: [rippled, --conf=/scripts/rippled.cfg]`)
 # and mounts its own config + scripts, so no ENTRYPOINT/CMD is set here.
