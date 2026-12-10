@@ -6,8 +6,8 @@ replicaCount: 1
 
 image:
   name: registry.gitlab.com/thorchain/devops/node-launcher
-  tag: "xrp-daemon-3.4.1"
-  hash: "ba6ca6921725d348dc6a9ec801dfdf1936b56dffef6d7b3f901b7829b9a5e3f5"
+  tag: "xrp-daemon-3.5.0"
+  hash: "017db8a4d3b4bc659da05b2ee2d729f940e51550ecd1e52afd6d0bb7fc64fa01"
 
 imagePullSecrets: []
 nameOverride: ""
