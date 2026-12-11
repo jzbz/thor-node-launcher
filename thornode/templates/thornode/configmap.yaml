@@ -96,9 +96,18 @@ data:
     # (code:, txhash:). The flag default is json and client.toml can select
     # either, so without the pin a node configured for json output would
     # report every accepted transaction as rejected.
+    # Observation messages are node-only and THORNode (3.22.0) refuses to simulate
+    # them ("MsgObservedTxOut is a node-only message and cannot be simulated; set
+    # --gas explicitly"), so give them the fixed gas limit bifrost uses for its own
+    # node messages (bifrost/thorclient/broadcast.go). Node messages pay no fee.
+    GAS_FLAGS="--gas auto --gas-adjustment 2"
+    case "$SUBCMD" in
+      observe-tx-ins | observe-tx-outs) GAS_FLAGS="--gas 4000000000" ;;
+    esac
     TRY=0
     while :; do
-      printf "%s\n%s\n" "$SIGNER_PASSWD" "$SIGNER_PASSWD" | thornode tx thorchain "$SUBCMD" --from "$SIGNER_NAME" --keyring-backend file --chain-id "$CHAIN_ID" --yes --gas auto --gas-adjustment 2 --output text --node "tcp://localhost:$THORNODE_SERVICE_PORT_RPC" "$@" >"$OUT" 2>&1
+      # shellcheck disable=SC2086 # GAS_FLAGS is two or three separate flags
+      printf "%s\n%s\n" "$SIGNER_PASSWD" "$SIGNER_PASSWD" | thornode tx thorchain "$SUBCMD" --from "$SIGNER_NAME" --keyring-backend file --chain-id "$CHAIN_ID" --yes $GAS_FLAGS --output text --node "tcp://localhost:$THORNODE_SERVICE_PORT_RPC" "$@" >"$OUT" 2>&1
       RC=$?
       cat "$OUT"
       grep -q "account sequence mismatch" "$OUT" || break
