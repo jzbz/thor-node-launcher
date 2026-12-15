@@ -1,4 +1,14 @@
 thornode:
+  signer:
+    # The node identity Secret that make install creates; the XMR signer below needs
+    # it. A chart-level value, so a deploy can still name its own Secret here.
+    # trunk-ignore(checkov/CKV_SECRET_6): the name of a Secret, not a secret
+    mnemonicSecret: thornode-mnemonic
+  bifrost:
+    # Run the XMR signer beside Bifrost (docs/xmr-signer-launch.md). This does not enable
+    # XMR in Bifrost (BIFROST_CHAINS_XMR_DISABLED stays "true") or set any mimir.
+    xmrSigner:
+      enabled: true
   statesync:
     auto: false
     snapshotInterval: 0

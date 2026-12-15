@@ -109,6 +109,78 @@ class SignerChartTests(unittest.TestCase):
         enabled = base + " --set thornode.bifrost.xmrSigner.enabled=true"
         self.assertEqual(image(enabled), image(base))
 
+    def test_mainnet_deploys_render(self):
+        # thornode-stack/mainnet.yaml turns the signer on. Run the exact helm
+        # commands of make install: a validator gets the signer, and a fullnode,
+        # which runs no Bifrost, still renders.
+        self.build_stack_dependencies()
+        core = (ROOT / "scripts/core.sh").read_text()
+
+        def deploy(function):
+            body = core.split(f"{function}() {{", 1)[1].split("\n}\n", 1)[0]
+            lines = body.splitlines()
+            start = next(i for i, line in enumerate(lines) if "helm upgrade --install" in line)
+            command = []
+            for line in lines[start:]:
+                command.append(line.strip().removesuffix("\\").strip())
+                if not line.rstrip().endswith("\\"):
+                    break
+            helm = " ".join(command).split("||", 1)[0]
+            helm = helm.replace('helm upgrade --install "$NAME"', "helm template node")
+            helm = helm.replace('-n "$NAME"', "").replace("--create-namespace", "")
+            helm = helm.replace("$args", "--set global.passwordSecret=thornode-password")
+            helm = helm.replace("$EXTRA_ARGS", "-f ./thornode-stack/mainnet.yaml")
+            helm = helm.replace('"$NET"', "mainnet")
+            # A reformat of core.sh must not leave a half-parsed command.
+            self.assertNotIn("$", helm)
+            self.assertIn("--set global.mnemonicSecret=thornode-mnemonic", helm)
+            self.assertIn("thornode.type=", helm)
+            result = subprocess.run(
+                shlex.split(helm), cwd=ROOT, capture_output=True, text=True, check=False
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return result.stdout
+
+        self.assertIn("xmr-frost-signer", deploy("deploy_validator"))
+        self.assertNotIn("xmr-frost-signer", deploy("deploy_fullnode"))
+
+    def test_mainnet_keeps_a_chart_level_mnemonic_secret(self):
+        # mainnet.yaml names the identity Secret at thornode.signer, not global,
+        # so a deploy that sets its own chart-level name keeps it. A set
+        # global.mnemonicSecret (make install/update always set it) still wins.
+        self.build_stack_dependencies()
+        cases = (
+            (None, None, "thornode-mnemonic"),
+            ("custom-mnemonic", None, "custom-mnemonic"),
+            ("custom-mnemonic", "thornode-mnemonic", "thornode-mnemonic"),
+        )
+        for name, global_name, expected in cases:
+            args = ["helm", "template", "node", str(ROOT / "thornode-stack"),
+                    "-f", str(ROOT / "thornode-stack/mainnet.yaml"), "--set", "global.net=mainnet"]
+            if name:
+                args += ["--set", f"thornode.signer.mnemonicSecret={name}"]
+            if global_name:
+                args += ["--set", f"global.mnemonicSecret={global_name}"]
+            result = subprocess.run(args, capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            names = set()
+
+            def walk(node):
+                if isinstance(node, dict):
+                    secret = node.get("secretName")
+                    if isinstance(secret, str) and "mnemonic" in secret:
+                        names.add(secret)
+                    for value in node.values():
+                        walk(value)
+                elif isinstance(node, list):
+                    for value in node:
+                        walk(value)
+
+            for doc in yaml.safe_load_all(result.stdout):
+                if doc and doc["kind"] == "CosmosFullNode":
+                    walk(doc)
+            self.assertEqual(names, {expected})
+
     def test_mainnet_parent_stack_preserves_signer(self):
         self.build_stack_dependencies()
         result = render(stack=True)

@@ -1581,7 +1581,7 @@ deploy_fullnode() {
     $args $EXTRA_ARGS \
     --set global.mnemonicSecret=thornode-mnemonic \
     --set global.net="$NET" \
-    --set midgard.enabled=true,thornode.bifrost.enabled=false \
+    --set midgard.enabled=true,thornode.bifrost.enabled=false,thornode.bifrost.xmrSigner.enabled=false \
     --set bitcoin-daemon.enabled=false,bitcoin-cash-daemon.enabled=false \
     --set litecoin-daemon.enabled=false,ethereum-daemon.enabled=false \
     --set dogecoin-daemon.enabled=false,gaia-daemon.enabled=false \
@@ -1596,7 +1596,7 @@ deploy_fullnode() {
     --create-namespace $EXTRA_ARGS \
     --set global.mnemonicSecret=thornode-mnemonic \
     --set global.net="$NET" \
-    --set midgard.enabled=true,thornode.bifrost.enabled=false \
+    --set midgard.enabled=true,thornode.bifrost.enabled=false,thornode.bifrost.xmrSigner.enabled=false \
     --set bitcoin-daemon.enabled=false,bitcoin-cash-daemon.enabled=false \
     --set litecoin-daemon.enabled=false,ethereum-daemon.enabled=false \
     --set dogecoin-daemon.enabled=false,gaia-daemon.enabled=false \

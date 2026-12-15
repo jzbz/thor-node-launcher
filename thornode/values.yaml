@@ -357,10 +357,10 @@ bifrost:
     enabled: false
     image:
       repository: registry.gitlab.com/thorchain/devops/serai/xmr-frost-signer
-      tag: "460abbd5"
-      digest: "sha256:def25815c343563ee3bd7daaa845b8498c5ac3f832ddcd60390115fd985095cf"
+      tag: "e3630682"
+      digest: "sha256:70c3b7cdb6dc916815bdbdc9f74d08d6cb4e52f4d9fa5f61948844f319a36065"
       # Deployment metadata; Bifrost validates format, not revision equality.
-      revision: "460abbd552ef371487bbe4b4114715f15508534f"
+      revision: "e3630682d2f94486c888c31bbf2ec0dd679ec987"
     # trunk-ignore(checkov/CKV_SECRET_6): the name of a Secret, not a secret
     authSecret: "xmr-signer-auth" # Key `bearer`; make install/update create it if missing (scripts/pre-install.sh).
     persistence:

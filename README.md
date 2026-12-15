@@ -108,6 +108,8 @@ the Helm diff it shows before the confirmation prompt includes the file's effect
   can't change them. For example: `global.net`, `global.mnemonicSecret`,
   `global.passwordSecret`, `thornode.type`, `thornode.persistence.storageClassDefault`, and
   the component switches that `make install` sets for the `fullnode` and `daemons` node types.
+  `thornode-stack/mainnet.yaml` also sets `thornode.signer.mnemonicSecret`. The chart uses it
+  only when `global.mnemonicSecret` is not set, so it has no effect under `make install`.
 - Don't put chain RPC credentials in a local values file. Bifrost takes those from the
   `bifrost` secret, see `secretEnv` in [thornode/values.yaml](./thornode/values.yaml).
 - For `make install` and `make update`, a values file passed as `EXTRA_ARGS="-f <file>"` is

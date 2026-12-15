@@ -4,14 +4,14 @@ This chart change provisions one signer beside each Bifrost. It does not enable
 XMR, set mimirs, deploy a cluster, or certify the remaining launch MRs.
 
 The default image is the Linux/amd64 image built and published by
-[org Serai CI](https://gitlab.com/thorchain/devops/serai/-/pipelines/2871398945)
-after [Serai !71](https://gitlab.com/thorchain/devops/serai/-/merge_requests/71)
-merged: commit `460abbd552ef371487bbe4b4114715f15508534f`, tag `460abbd5`,
+[org Serai CI](https://gitlab.com/thorchain/devops/serai/-/pipelines/2922731059)
+after [Serai !77](https://gitlab.com/thorchain/devops/serai/-/merge_requests/77)
+merged: commit `e3630682d2f94486c888c31bbf2ec0dd679ec987`, tag `e3630682`,
 manifest digest
-`sha256:def25815c343563ee3bd7daaa845b8498c5ac3f832ddcd60390115fd985095cf`.
-Its source tree matches the earlier locally built `a3cb3e5f` candidate; the
-chart now uses the traceable org-CI artifact. MR approval and exact-stack
-acceptance remain required.
+`sha256:70c3b7cdb6dc916815bdbdc9f74d08d6cb4e52f4d9fa5f61948844f319a36065`.
+Its OCI revision label is that commit. Against the earlier pin `460abbd5`, it
+adds the migration payout, scanner recovery and reorg reobservation fixes.
+MR approval and exact-stack acceptance remain required.
 
 ## Image and rollout prerequisites
 
@@ -67,8 +67,42 @@ bifrost:
 ```
 
 Replace the mnemonic Secret name with your node's (`make install` uses
-`thornode-mnemonic`). The default configuration
-keeps the signer disabled; enabling it uses the published pin above. Configure the existing Monero daemon
+`thornode-mnemonic`). The `thornode` chart keeps the signer disabled by
+default. `thornode-stack/mainnet.yaml` enables it, with `thornode.signer.mnemonicSecret:
+thornode-mnemonic`, so `make install` and `make update` run it beside Bifrost on
+mainnet validator and genesis nodes; a fullnode runs no Bifrost and no signer.
+The chart uses `global.mnemonicSecret` when it is set, and
+`signer.mnemonicSecret` when it is not. `make install` and `make update` always
+set `global.mnemonicSecret=thornode-mnemonic`. The `mainnet.yaml` value names the
+Secret only for a direct Helm deploy that does not set `global.mnemonicSecret`.
+Enabling it uses the published pin above.
+
+On mainnet, the first `make update` with the signer on changes each validator:
+
+- The Bifrost pod restarts once, with the `init-xmr-signer` init container and
+  the `xmr-frost-signer` container.
+- The pod requests 1 more CPU and 1Gi more memory (signer limit 4Gi). A node
+  without that headroom leaves the Bifrost pod Pending.
+- A new 20Gi PVC, `bifrost-xmr-signer`, is created. It uses
+  `xmrSigner.persistence.storageClass`, then Bifrost's storage class, then the
+  cluster default. With `bifrost.persistence.hostPath` and no default class,
+  pre-create a claim and set `xmrSigner.persistence.existingClaim`, or the
+  Bifrost pod stays Pending.
+- These overrides now fail the render, and must be removed first:
+  `thornode.replicaCount` other than 1, `BIFROST_CHAINS_XMR_RPC_HOST` in
+  `bifrost.secretEnv`, an XMR RPC URL with credentials, and the legacy daemon
+  and signer keys in `bifrost.env` (such as `XMR_HOST`; see
+  `thornode/templates/bifrost/_xmr-signer.tpl`). An operator who cannot remove them sets
+  `thornode.bifrost.xmrSigner.enabled=false`.
+- A validator with `monero-daemon.enabled: false` still gets the default
+  `BIFROST_CHAINS_XMR_RPC_HOST`, `http://monero-daemon:18081`, which has no
+  Service there. The signer does not connect at startup, so the container
+  starts and its probes (`/health`) pass. The signer's own `/ready` endpoint
+  fails until a daemon answers. Point
+  `thornode.bifrost.env.BIFROST_CHAINS_XMR_RPC_HOST` at a reachable daemon
+  before XMR is enabled.
+
+Configure the existing Monero daemon
 chart/service separately. Set `BIFROST_CHAINS_XMR_RPC_HOST` in `bifrost.env` so
 both containers receive the same daemon URL. Supplying that key through
 `bifrost.secretEnv` is rejected while the signer is enabled, as are legacy
@@ -184,6 +218,13 @@ access-controlled backups. Helm's `keep` annotation prevents automatic PVC
 removal, not deliberate `kubectl delete` or storage-provider loss. The existing
 `make backup` and `make full-backup` commands do not include signer state, and
 `make destroy` deletes the namespace and, with it, the signer PVC.
+`make recycle` gives the node a new identity, so it deletes the signer PVC
+and the `xmr-signer-auth` Secret with Bifrost's PVC. It deletes only the
+`bifrost-xmr-signer` claim, the name under the stack's default
+`bifrost.fullnameOverride: bifrost`. With `xmrSigner.persistence.existingClaim`
+or another name override, delete that claim
+yourself, or point `existingClaim` at a new, empty claim before you run
+`make recycle`.
 
 - Back up the signer PVC and Bifrost's durable scanner/claim state as a coordinated
   pair with both writers quiesced. Keep the identity backup separately protected.

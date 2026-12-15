@@ -22,18 +22,21 @@ echo
 warn "!!! Make sure your got your BOND back before recycling your THORNode !!!"
 confirm
 
+# Optional resources use --ignore-not-found: with set -e, one missing resource
+# would stop the recycle after the keys are gone and before the reinstall.
+
 # delete gateway resources
 echo -e "$beige=> Recycling THORNode - deleting gateway resources...$reset"
-kubectl -n "$NAME" delete deployment gateway
-kubectl -n "$NAME" delete service gateway
-kubectl -n "$NAME" delete configmap gateway-external-ip
+kubectl -n "$NAME" delete deployment gateway --ignore-not-found
+kubectl -n "$NAME" delete service gateway --ignore-not-found
+kubectl -n "$NAME" delete configmap gateway-external-ip --ignore-not-found
 
 # delete thornode resources
 echo -e "$beige=> Recycling THORNode - deleting thornode resources...$reset"
 kubectl -n "$NAME" delete cosmosfullnode thornode
-kubectl -n "$NAME" delete configmap thornode-external-ip
-kubectl -n "$NAME" delete secret thornode-password
-kubectl -n "$NAME" delete secret thornode-mnemonic
+kubectl -n "$NAME" delete configmap thornode-external-ip --ignore-not-found
+kubectl -n "$NAME" delete secret thornode-password --ignore-not-found
+kubectl -n "$NAME" delete secret thornode-mnemonic --ignore-not-found
 
 # delete all key material from thornode while preserving chain data
 echo -e "$beige=> Recycling THORNode - deleting thornode derived keys...$reset"
@@ -71,9 +74,16 @@ kubectl -n "$NAME" run -it --rm reset-thornode-keys --restart=Never --image="$IM
 
 # delete bifrost resources
 echo -e "$beige=> Recycling THORNode - deleting bifrost resources...$reset"
-kubectl -n "$NAME" delete deployment bifrost
-kubectl -n "$NAME" delete pvc bifrost
-kubectl -n "$NAME" delete configmap bifrost-external-ip
+# Bifrost now runs in the CosmosFullNode deleted above; older installs had a
+# Deployment.
+kubectl -n "$NAME" delete deployment bifrost --ignore-not-found
+kubectl -n "$NAME" delete pvc bifrost --ignore-not-found
+# The XMR signer's state and token belong to the old identity, like Bifrost's
+# keyshares: the new mnemonic must not start on them. Helm keeps the PVC, so
+# delete it here.
+kubectl -n "$NAME" delete pvc bifrost-xmr-signer --ignore-not-found
+kubectl -n "$NAME" delete secret xmr-signer-auth --ignore-not-found
+kubectl -n "$NAME" delete configmap bifrost-external-ip --ignore-not-found
 
 # recreate resources
 echo -e "$green=> Recycling THORNode - recreating deleted resources...$reset"

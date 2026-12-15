@@ -37,7 +37,12 @@ class RbacAndEgressTests(unittest.TestCase):
                 docs = helm_template(
                     "thornode-stack",
                     values_files=["thornode-stack/mainnet.yaml"],
-                    sets=[("global.net", "mainnet"), ("thornode.replicaCount", replicas)],
+                    # The XMR signer allows exactly one replica; this checks the Roles alone.
+                    sets=[
+                        ("global.net", "mainnet"),
+                        ("thornode.replicaCount", replicas),
+                        ("thornode.bifrost.xmrSigner.enabled", "false"),
+                    ],
                 )
                 cfn_doc = next(d for d in docs if d["kind"] == "CosmosFullNode" and d["metadata"]["name"] == "thornode")
                 # The launcher scripts and the Role both assume pods numbered from 0.
