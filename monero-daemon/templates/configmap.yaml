@@ -5,12 +5,6 @@ metadata:
   labels:
     {{- include "monero-daemon.labels" . | nindent 4 }}
 data:
-  probe-wallet.sh: |
-    #!/bin/sh
-
-    curl -sf -X POST http://127.0.0.1:{{ .Values.service.port.wallet }}/json_rpc \
-      -H "Content-Type: application/json" \
-      -d '{"jsonrpc":"2.0","id":"0","method":"get_version"}' > /dev/null
   ready.sh: |
     #!/bin/sh
 

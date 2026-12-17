@@ -115,8 +115,6 @@ spec:
         - protocol: TCP
           port: 18081 # monero daemon rpc
         - protocol: TCP
-          port: 18082 # monero wallet rpc
-        - protocol: TCP
           port: 7007  # cardano n2c
         - protocol: TCP
           port: 30003 # ton lite

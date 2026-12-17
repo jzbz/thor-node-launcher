@@ -19,25 +19,3 @@ spec:
 {{- end }}
 {{- end }}
 {{- end }}
-{{- if and .Values.wallet.enabled .Values.wallet.persistence.enabled }}
----
-kind: PersistentVolumeClaim
-apiVersion: v1
-metadata:
-  name: {{ template "monero-daemon.fullname" . }}-wallet
-  labels:
-    {{- include "monero-daemon.labels" . | nindent 4 }}
-spec:
-  accessModes:
-    - {{ .Values.wallet.persistence.accessMode | quote }}
-  resources:
-    requests:
-      storage: {{ .Values.wallet.persistence.size | quote }}
-{{- if .Values.wallet.persistence.storageClass }}
-{{- if (eq "-" .Values.wallet.persistence.storageClass) }}
-  storageClassName: ""
-{{- else }}
-  storageClassName: "{{ .Values.wallet.persistence.storageClass }}"
-{{- end }}
-{{- end }}
-{{- end }}

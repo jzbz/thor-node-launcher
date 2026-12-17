@@ -16,10 +16,6 @@ case $SERVICE in
     menu ethereum-daemon ethereum-daemon ethereum-daemon-beacon
     kubectl logs -f -n "$NAME" deploy/ethereum-daemon -c "$MENU_SELECTED"
     ;;
-  monero-daemon)
-    menu monero-daemon monero-daemon monero-daemon-wallet
-    kubectl logs -f -n "$NAME" deploy/monero-daemon -c "$MENU_SELECTED"
-    ;;
   *)
     kubectl logs -f -n "$NAME" deploy/"$SERVICE"
     ;;

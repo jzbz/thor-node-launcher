@@ -19,13 +19,5 @@ spec:
       {{- if eq .Values.service.type "NodePort" }}
       nodePort: {{ .Values.service.port.rpc }}
       {{- end }}
-    {{- if .Values.wallet.enabled }}
-    - name: wallet
-      port: {{ .Values.service.port.wallet }}
-      targetPort: wallet
-      {{- if eq .Values.service.type "NodePort" }}
-      nodePort: {{ .Values.service.port.wallet }}
-      {{- end }}
-    {{- end }}
   selector:
     {{- include "monero-daemon.selectorLabels" . | nindent 4 }}

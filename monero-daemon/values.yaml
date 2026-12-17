@@ -26,27 +26,6 @@ service:
   port:
     p2p: 18080
     rpc: 18081
-    wallet: 18082
-
-wallet:
-  enabled: true
-  image:
-    name: ghcr.io/sethforprivacy/simple-monero-wallet-rpc
-    hash: 463ac171f707b1cca6e02adbef33a110b9b584f300ddd540a52849d22117a108
-    tag: "v0.18.5.5"
-  resources:
-    requests:
-      cpu: 50m
-      memory: 256Mi
-    limits:
-      cpu: 1
-      memory: 1Gi
-  persistence:
-    enabled: true
-    size: 256Mi
-    accessMode: ReadWriteOnce
-    # storageClass: "-"
-  extraArgs: []
 
 ingress:
   enabled: false

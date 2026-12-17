@@ -90,42 +90,6 @@ spec:
               mountPath: /home/monero/.bitmonero
             - name: scripts
               mountPath: /scripts
-        {{- if .Values.wallet.enabled }}
-        - name: {{ .Chart.Name }}-wallet
-          image: {{ .Values.wallet.image.name }}:{{ .Values.wallet.image.tag | default .Chart.AppVersion }}@sha256:{{ .Values.wallet.image.hash }}
-          imagePullPolicy: IfNotPresent
-          args:
-            - --daemon-address=127.0.0.1:{{ .Values.service.port.rpc }}
-            - --rpc-bind-port={{ .Values.service.port.wallet }}
-            - --disable-rpc-login
-            - --wallet-dir=/home/monero/wallet
-            {{- with .Values.wallet.extraArgs }}
-            {{- toYaml . | nindent 12 }}
-            {{- end }}
-          env:
-            - name: RPC_EXPOSE_UNAUTHENTICATED
-              value: "1"
-          ports:
-            - name: wallet
-              containerPort: {{ .Values.service.port.wallet }}
-          livenessProbe:
-            failureThreshold: 18
-            periodSeconds: 10
-            timeoutSeconds: 5
-            initialDelaySeconds: 10
-            exec:
-              command:
-                - /scripts/probe-wallet.sh
-          {{- with .Values.wallet.resources }}
-          resources:
-            {{- toYaml . | nindent 12 }}
-          {{- end }}
-          volumeMounts:
-            - name: wallet
-              mountPath: /home/monero/wallet
-            - name: scripts
-              mountPath: /scripts
-        {{- end }}
       volumes:
         - name: scripts
           configMap:
@@ -142,15 +106,6 @@ spec:
           {{- else }}
           emptyDir: {}
           {{- end }}
-        {{- if .Values.wallet.enabled }}
-        - name: wallet
-          {{- if .Values.wallet.persistence.enabled }}
-          persistentVolumeClaim:
-            claimName: {{ template "monero-daemon.fullname" . }}-wallet
-          {{- else }}
-          emptyDir: {}
-          {{- end }}
-        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

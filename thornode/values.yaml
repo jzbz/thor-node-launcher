@@ -330,7 +330,6 @@ bifrost:
     # XMR
     BIFROST_CHAINS_XMR_DISABLED: "true"
     BIFROST_CHAINS_XMR_RPC_HOST: http://monero-daemon:18081
-    BIFROST_CHAINS_XMR_CHAIN_HOST: http://monero-daemon:18082
 
     # POL
     BIFROST_CHAINS_POL_DISABLED: "true"
