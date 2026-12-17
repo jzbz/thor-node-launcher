@@ -190,6 +190,9 @@ class SignerChartTests(unittest.TestCase):
         self.assertTrue(signer["image"].endswith("@sha256:" + "a" * 64))
         self.assert_service_account_mount_is_unshadowed(pod)
         self.assertEqual(pod["containers"][0]["name"], "bifrost")
+        benv = {e["name"]: e for e in pod["containers"][0]["env"]}
+        self.assertEqual(benv["BIFROST_CHAINS_XMR_DISABLED"]["value"], "false")
+        self.assertEqual(benv["BIFROST_CHAINS_XMR_CHAIN_NETWORK"]["value"], "mainnet")
         service = next(
             doc
             for doc in yaml.safe_load_all(result.stdout)
@@ -318,7 +321,9 @@ class SignerChartTests(unittest.TestCase):
                 self.assertEqual(
                     (sref["name"], sref["key"]), (bref["name"], bref["key"])
                 )
-                self.assertEqual(benv["BIFROST_CHAINS_XMR_DISABLED"]["value"], "true")
+                self.assertEqual(benv["BIFROST_CHAINS_XMR_DISABLED"]["value"], "false")
+                # Bifrost's XMR client won't load with an empty chain_network.
+                self.assertEqual(benv["BIFROST_CHAINS_XMR_CHAIN_NETWORK"]["value"], "mainnet")
                 self.assertEqual(len(benv), len(bifrost["env"]))
                 self.assertTrue(signer["image"].endswith("@sha256:" + "a" * 64))
                 self.assertEqual(signer["securityContext"]["runAsUser"], 10001)

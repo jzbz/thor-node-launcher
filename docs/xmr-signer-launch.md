@@ -1,7 +1,10 @@
 # XMR signer deployment — pre-launch preparation
 
-This chart change provisions one signer beside each Bifrost. It does not enable
-XMR, set mimirs, deploy a cluster, or certify the remaining launch MRs.
+This chart provisions one signer beside each Bifrost, and Bifrost loads its XMR
+chain client by default (`BIFROST_CHAINS_XMR_DISABLED: "false"` in
+`thornode/values.yaml`). It sets no mimirs, deploys no cluster, and does not
+certify the remaining launch MRs. The XMR scanner stays paused until
+`HALTSCANNERXMR` is explicitly `0`.
 
 The default image is the Linux/amd64 image built and published by
 [org Serai CI](https://gitlab.com/thorchain/devops/serai/-/pipelines/2922731059)
@@ -62,9 +65,14 @@ bifrost:
   xmrSigner:
     enabled: true
     authSecret: xmr-signer-auth # the default; make install/update create it
-  env:
-    BIFROST_CHAINS_XMR_DISABLED: "true"
 ```
+
+Do not set `BIFROST_CHAINS_XMR_DISABLED: "true"` in your values, and remove it if
+an earlier rollout step had you add it: it overrides the chart default and keeps
+Bifrost off XMR, so the node is named absent at every FROST keygen. Bifrost also
+needs `BIFROST_CHAINS_XMR_CHAIN_NETWORK`, the Monero network of the daemon at
+`BIFROST_CHAINS_XMR_RPC_HOST` (chart default `mainnet`); without it the XMR
+client does not load.
 
 Replace the mnemonic Secret name with your node's (`make install` uses
 `thornode-mnemonic`). The `thornode` chart keeps the signer disabled by
@@ -100,7 +108,9 @@ On mainnet, the first `make update` with the signer on changes each validator:
   starts and its probes (`/health`) pass. The signer's own `/ready` endpoint
   fails until a daemon answers. Point
   `thornode.bifrost.env.BIFROST_CHAINS_XMR_RPC_HOST` at a reachable daemon
-  before XMR is enabled.
+  before your next `make update`: with XMR on by default, Bifrost otherwise logs
+  `failed to load chain` for XMR every minute and the node is not ready for the
+  FROST keygen.
 
 Configure the existing Monero daemon
 chart/service separately. Set `BIFROST_CHAINS_XMR_RPC_HOST` in `bifrost.env` so

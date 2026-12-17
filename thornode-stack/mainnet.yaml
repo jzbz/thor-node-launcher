@@ -5,8 +5,8 @@ thornode:
     # trunk-ignore(checkov/CKV_SECRET_6): the name of a Secret, not a secret
     mnemonicSecret: thornode-mnemonic
   bifrost:
-    # Run the XMR signer beside Bifrost (docs/xmr-signer-launch.md). This does not enable
-    # XMR in Bifrost (BIFROST_CHAINS_XMR_DISABLED stays "true") or set any mimir.
+    # Run the XMR signer beside Bifrost (docs/xmr-signer-launch.md). Bifrost's XMR client
+    # is on by default (thornode/values.yaml); nothing here sets a mimir.
     xmrSigner:
       enabled: true
   statesync:

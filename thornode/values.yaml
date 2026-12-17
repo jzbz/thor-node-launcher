@@ -328,8 +328,11 @@ bifrost:
     BIFROST_CHAINS_ZEC_RPC_HOST: zcash-daemon:8232
 
     # XMR
-    BIFROST_CHAINS_XMR_DISABLED: "true"
+    BIFROST_CHAINS_XMR_DISABLED: "false"
     BIFROST_CHAINS_XMR_RPC_HOST: http://monero-daemon:18081
+    # Monero network of the daemon at RPC_HOST. Bifrost won't load XMR without it, and a
+    # THORChain mainnet build accepts only mainnet. monero-daemon runs Monero mainnet.
+    BIFROST_CHAINS_XMR_CHAIN_NETWORK: mainnet
 
     # POL
     BIFROST_CHAINS_POL_DISABLED: "true"
@@ -351,7 +354,8 @@ bifrost:
     enabled: false
     baseRpcHost: http://erpc:4000/main/evm/8453
 
-  # Provisioning the signer does NOT enable XMR in Bifrost or change any mimir.
+  # Provisioning the signer changes no mimir. Bifrost's XMR client is switched by
+  # BIFROST_CHAINS_XMR_DISABLED in bifrost.env above.
   xmrSigner:
     enabled: false
     image:
