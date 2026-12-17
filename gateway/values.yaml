@@ -47,8 +47,8 @@ replicaCount: 1
 
 image:
   name: nginx
-  tag: 1.31.10-alpine
-  hash: aceb952b920393b7d0bc7b978927fc283370bea89fb082c6fef0ce18c60f96a9
+  tag: 1.31.11-alpine
+  hash: 25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 
 imagePullSecrets: []
 nameOverride: ""
@@ -159,5 +159,5 @@ global:
   externalIP: ""
   images:
     alpineK8s:
-      tag: 1.36.6
-      hash: e2d95501b5718673ba67693154fabe6c618dbe1211a32947d6d5cf16285e019b
+      tag: 1.36.8
+      hash: b8b23ddaa464e75889d71fcd8581d19bcad4d0b84d42ee7532afe2806031c034
