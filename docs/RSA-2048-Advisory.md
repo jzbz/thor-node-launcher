@@ -7,8 +7,10 @@ Run `make rsa-check` first. It is read-only. It lists every RSA key under 3072 b
 that your kubectl context, your kubeconfig credentials, the TLS Secrets in your
 cluster and your local SSH keys rely on. `make rsa-check` fails (make exits 2)
 unless the audit is clean. Run `./scripts/rsa-check.sh` directly for its own exit
-status: 0 clean, 1 RSA below 3072 bits found, 2 a required tool (`openssl`, `jq`)
-is missing, 3 nothing found but some checks could not run (lines marked `skip`).
+status: 0 clean, 1 RSA below 3072 bits found, 2 `openssl` is missing, 3 nothing
+found but some checks could not run (lines marked `skip`). With `timeout`
+(coreutils) installed, an unreachable API server costs at most about 30 seconds
+per network check.
 
 ## What is not affected
 
@@ -32,6 +34,9 @@ Kubeadm and most managed providers (EKS, GKE, AKS, DOKS) issue RSA-2048 cluster
 CAs. An attacker who can forge that CA can impersonate the API server to
 `kubectl`. Every node-launcher command goes through `kubectl`, so they would
 capture your mnemonic (`make mnemonic`) and password, or answer with false data.
+k3s and RKE2 issue their cluster CAs and API server certificates with ECDSA P-256
+by default. This covers the default TLS certificates only. The audit does
+not inspect service-account token signing keys.
 
 - Managed clusters: you usually cannot change the CA. Make the API endpoint
   private, or IP-allowlist it (EKS `publicAccessCidrs`, GKE authorized networks,
