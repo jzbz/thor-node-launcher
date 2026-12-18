@@ -410,18 +410,33 @@ grafana:
               {
                 "cacheTimeout": null,
                 "datasource": "$DS",
-                "description": "",
+                "description": "Mean time between blocks over the last 5 minutes.",
                 "fieldConfig": {
                   "defaults": {
                     "custom": {},
                     "decimals": 2,
                     "mappings": [
                       {
-                        "from": "null",
-                        "id": 0,
-                        "text": "N/A",
-                        "to": "null",
-                        "type": 2
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "color": "#8e8e8e",
+                            "index": 0,
+                            "text": "No data"
+                          }
+                        },
+                        "type": "special"
+                      },
+                      {
+                        "options": {
+                          "match": "nan",
+                          "result": {
+                            "color": "red",
+                            "index": 1,
+                            "text": "No blocks"
+                          }
+                        },
+                        "type": "special"
                       }
                     ],
                     "nullValueMode": "connected",
@@ -434,7 +449,7 @@ grafana:
                         },
                         {
                           "color": "#EAB839",
-                          "value": 6
+                          "value": 6.5
                         },
                         {
                           "color": "red",
@@ -464,12 +479,12 @@ grafana:
                       "mean"
                     ]
                   },
-                  "graphMode": "area",
+                  "graphMode": "none",
                   "justifyMode": "auto",
                   "orientation": "horizontal",
                   "reduceOptions": {
                     "calcs": [
-                      "mean"
+                      "last"
                     ],
                     "fields": "",
                     "values": false
@@ -478,8 +493,9 @@ grafana:
                 "pluginVersion": "7.0.3",
                 "targets": [
                   {
-                    "expr": "tendermint_consensus_block_interval_seconds{chain_id=\"$chain_id\", instance=\"$instance\"}",
+                    "expr": "rate(tendermint_consensus_block_interval_seconds_sum{chain_id=\"$chain_id\", instance=\"$instance\"}[5m]) / rate(tendermint_consensus_block_interval_seconds_count{chain_id=\"$chain_id\", instance=\"$instance\"}[5m]) and on(chain_id, instance) tendermint_consensus_height{chain_id=\"$chain_id\", instance=\"$instance\"}",
                     "format": "time_series",
+                    "instant": true,
                     "interval": "30s",
                     "intervalFactor": 1,
                     "refId": "A"
@@ -1908,4 +1924,2246 @@ grafana:
             "uid": "uddVVg27k",
             "version": 1,
             "weekStart": ""
+          }
+      block_time:
+        json: |
+          {
+            "title": "THORNode / Block time",
+            "uid": "thorchain-block-time",
+            "tags": [],
+            "editable": true,
+            "schemaVersion": 39,
+            "refresh": "1m",
+            "time": {
+              "from": "now-24h",
+              "to": "now"
+            },
+            "panels": [
+              {
+                "id": 1,
+                "type": "text",
+                "title": "How block time works",
+                "gridPos": {
+                  "h": 6,
+                  "w": 12,
+                  "x": 0,
+                  "y": 0
+                },
+                "options": {
+                  "mode": "markdown",
+                  "content": "**Block time = commit wait + voting**\n\n- **Commit wait:** the node executes the block (*Commit*), then idles (*NewHeight*).\n- **Voting:** *NewRound*, *Propose*, *Prevote* and *Precommit*, including their waits.\n\nExecution only delays blocks once it uses up the commit wait. The node then starts the next block late and may miss signatures."
+                }
+              },
+              {
+                "id": 9,
+                "type": "text",
+                "title": "How to read this dashboard",
+                "gridPos": {
+                  "h": 6,
+                  "w": 12,
+                  "x": 12,
+                  "y": 0
+                },
+                "options": {
+                  "mode": "markdown",
+                  "content": "- **Slow blocks, normal execution:** the delay is in the network. See *PrevoteWait* and *Missing power*.\n- **No blocks:** the node is stuck or the chain has halted. Check a block explorer.\n- **No data:** the node is down, syncing or not scraped.\n\nTiles and the table cover the last 15 minutes, except *Last block*. Set **Target** above to the network's target block time."
+                }
+              },
+              {
+                "id": 2,
+                "type": "row",
+                "title": "Network, as seen by the selected nodes",
+                "collapsed": false,
+                "gridPos": {
+                  "h": 1,
+                  "w": 24,
+                  "x": 0,
+                  "y": 6
+                },
+                "panels": []
+              },
+              {
+                "id": 8,
+                "type": "stat",
+                "title": "Last block",
+                "description": "Time since the node's height last changed, to within about 30 s. Stops counting at 6 h.\n\nWith several nodes or replicas, shows the one most in need of attention: stuck, then down, then syncing.\n\n- **Red:** the node is stuck or the chain has halted.\n- **Syncing:** block sync or state sync. It cannot finish without peers.\n- **No data:** not scraped now, but was in the last 6 h.",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "${datasource}"
+                },
+                "gridPos": {
+                  "h": 4,
+                  "w": 4,
+                  "x": 0,
+                  "y": 7
+                },
+                "targets": [
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "topk(1, max by (namespace)((time() - (max by (namespace, pod)(max_over_time((timestamp(tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"}) and on(namespace, instance) (idelta(tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"}[2m]) > 0 or on(namespace, instance) {__name__=~\"tendermint_(blocksync|statesync)_syncing\",chain_id=\"$chain_id\",namespace=~\"$ns\"} == 1))[6h:15s])) or min by (namespace, pod)(min_over_time(timestamp(tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"})[6h:15s])))) and on(namespace, pod) (tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"} unless on(namespace, instance) {__name__=~\"tendermint_(blocksync|statesync)_syncing\",chain_id=\"$chain_id\",namespace=~\"$ns\"} == 1) or max by (namespace, pod)({__name__=~\"tendermint_(blocksync|statesync)_syncing\",chain_id=\"$chain_id\",namespace=~\"$ns\"} == 1) * 0 + 119.1 or max by (namespace, pod)(last_over_time(tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"}[6h])) * 0 + 119.2))",
+                    "refId": "A",
+                    "instant": true,
+                    "legendFormat": "{{namespace}}"
+                  }
+                ],
+                "fieldConfig": {
+                  "defaults": {
+                    "unit": "s",
+                    "decimals": 0,
+                    "mappings": [
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "nan",
+                          "result": {
+                            "text": "No blocks",
+                            "color": "red",
+                            "index": 0
+                          }
+                        }
+                      },
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "text": "No data",
+                            "color": "#8e8e8e",
+                            "index": 1
+                          }
+                        }
+                      },
+                      {
+                        "type": "value",
+                        "options": {
+                          "119.1": {
+                            "text": "Syncing",
+                            "color": "blue",
+                            "index": 2
+                          },
+                          "119.2": {
+                            "text": "No data",
+                            "color": "#8e8e8e",
+                            "index": 3
+                          }
+                        }
+                      }
+                    ],
+                    "thresholds": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "yellow",
+                          "value": 60
+                        },
+                        {
+                          "color": "red",
+                          "value": 120
+                        }
+                      ]
+                    }
+                  },
+                  "overrides": []
+                },
+                "options": {
+                  "reduceOptions": {
+                    "calcs": [
+                      "last"
+                    ],
+                    "fields": "",
+                    "values": false
+                  },
+                  "colorMode": "value",
+                  "graphMode": "none",
+                  "textMode": "value_and_name"
+                }
+              },
+              {
+                "id": 3,
+                "type": "stat",
+                "title": "Block interval",
+                "description": "Mean time between blocks.\n\nCounts only finished blocks, so check *Last block* for a halt.",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "${datasource}"
+                },
+                "gridPos": {
+                  "h": 4,
+                  "w": 4,
+                  "x": 4,
+                  "y": 7
+                },
+                "targets": [
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "sum(rate(tendermint_consensus_block_interval_seconds_sum{chain_id=\"$chain_id\",namespace=~\"$ns\"}[15m])) / sum(rate(tendermint_consensus_block_interval_seconds_count{chain_id=\"$chain_id\",namespace=~\"$ns\"}[15m]))",
+                    "refId": "A",
+                    "instant": true,
+                    "legendFormat": ""
+                  }
+                ],
+                "fieldConfig": {
+                  "defaults": {
+                    "unit": "s",
+                    "decimals": 2,
+                    "mappings": [
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "nan",
+                          "result": {
+                            "text": "No blocks",
+                            "color": "red",
+                            "index": 0
+                          }
+                        }
+                      },
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "text": "No data",
+                            "color": "#8e8e8e",
+                            "index": 1
+                          }
+                        }
+                      }
+                    ],
+                    "thresholds": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        }
+                      ]
+                    }
+                  },
+                  "overrides": []
+                },
+                "options": {
+                  "reduceOptions": {
+                    "calcs": [
+                      "last"
+                    ],
+                    "fields": "",
+                    "values": false
+                  },
+                  "colorMode": "value",
+                  "graphMode": "none",
+                  "textMode": "value"
+                }
+              },
+              {
+                "id": 4,
+                "type": "stat",
+                "title": "Vs target",
+                "description": "How much slower (+) or faster (-) than *Target* blocks arrive.",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "${datasource}"
+                },
+                "gridPos": {
+                  "h": 4,
+                  "w": 4,
+                  "x": 8,
+                  "y": 7
+                },
+                "targets": [
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "(sum(rate(tendermint_consensus_block_interval_seconds_sum{chain_id=\"$chain_id\",namespace=~\"$ns\"}[15m])) / sum(rate(tendermint_consensus_block_interval_seconds_count{chain_id=\"$chain_id\",namespace=~\"$ns\"}[15m])) / $target - 1) * 100",
+                    "refId": "A",
+                    "instant": true,
+                    "legendFormat": ""
+                  }
+                ],
+                "fieldConfig": {
+                  "defaults": {
+                    "unit": "percent",
+                    "decimals": 1,
+                    "mappings": [
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "nan",
+                          "result": {
+                            "text": "No blocks",
+                            "color": "red",
+                            "index": 0
+                          }
+                        }
+                      },
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "text": "No data",
+                            "color": "#8e8e8e",
+                            "index": 1
+                          }
+                        }
+                      }
+                    ],
+                    "thresholds": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "yellow",
+                          "value": 8
+                        },
+                        {
+                          "color": "orange",
+                          "value": 25
+                        },
+                        {
+                          "color": "red",
+                          "value": 50
+                        }
+                      ]
+                    }
+                  },
+                  "overrides": []
+                },
+                "options": {
+                  "reduceOptions": {
+                    "calcs": [
+                      "last"
+                    ],
+                    "fields": "",
+                    "values": false
+                  },
+                  "colorMode": "value",
+                  "graphMode": "none",
+                  "textMode": "value"
+                }
+              },
+              {
+                "id": 5,
+                "type": "stat",
+                "title": "Voting time",
+                "description": "Mean time spent voting on each block, including waits.",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "${datasource}"
+                },
+                "gridPos": {
+                  "h": 4,
+                  "w": 4,
+                  "x": 12,
+                  "y": 7
+                },
+                "targets": [
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "sum(rate(tendermint_consensus_step_duration_seconds_sum{chain_id=\"$chain_id\",namespace=~\"$ns\",step=~\"NewRound|Propose|Prevote|PrevoteWait|Precommit|PrecommitWait\"}[15m])) / sum(rate(tendermint_consensus_block_interval_seconds_count{chain_id=\"$chain_id\",namespace=~\"$ns\"}[15m])) * (max(changes(tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"}[15m])) / max(changes(tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"}[15m])))",
+                    "refId": "A",
+                    "instant": true,
+                    "legendFormat": ""
+                  }
+                ],
+                "fieldConfig": {
+                  "defaults": {
+                    "unit": "s",
+                    "decimals": 1,
+                    "mappings": [
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "nan",
+                          "result": {
+                            "text": "No blocks",
+                            "color": "red",
+                            "index": 0
+                          }
+                        }
+                      },
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "text": "No data",
+                            "color": "#8e8e8e",
+                            "index": 1
+                          }
+                        }
+                      }
+                    ],
+                    "thresholds": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "yellow",
+                          "value": 1.5
+                        },
+                        {
+                          "color": "orange",
+                          "value": 2.5
+                        },
+                        {
+                          "color": "red",
+                          "value": 4
+                        }
+                      ]
+                    }
+                  },
+                  "overrides": []
+                },
+                "options": {
+                  "reduceOptions": {
+                    "calcs": [
+                      "last"
+                    ],
+                    "fields": "",
+                    "values": false
+                  },
+                  "colorMode": "value",
+                  "graphMode": "none",
+                  "textMode": "value"
+                }
+              },
+              {
+                "id": 6,
+                "type": "stat",
+                "title": "Missing power",
+                "description": "Share of voting power whose precommit was late or absent.\n\nAlways below a third, because a block needs two thirds to commit. It does not show how close the chain is to a halt.",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "${datasource}"
+                },
+                "gridPos": {
+                  "h": 4,
+                  "w": 4,
+                  "x": 16,
+                  "y": 7
+                },
+                "targets": [
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "max(avg_over_time(tendermint_consensus_missing_validators_power{chain_id=\"$chain_id\",namespace=~\"$ns\"}[15m]) / avg_over_time(tendermint_consensus_validators_power{chain_id=\"$chain_id\",namespace=~\"$ns\"}[15m]) * (changes(tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"}[15m]) / changes(tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"}[15m]))) * 100",
+                    "refId": "A",
+                    "instant": true,
+                    "legendFormat": ""
+                  }
+                ],
+                "fieldConfig": {
+                  "defaults": {
+                    "unit": "percent",
+                    "decimals": 1,
+                    "mappings": [
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "nan",
+                          "result": {
+                            "text": "No blocks",
+                            "color": "red",
+                            "index": 0
+                          }
+                        }
+                      },
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "text": "No data",
+                            "color": "#8e8e8e",
+                            "index": 1
+                          }
+                        }
+                      }
+                    ],
+                    "thresholds": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "yellow",
+                          "value": 5
+                        },
+                        {
+                          "color": "orange",
+                          "value": 15
+                        },
+                        {
+                          "color": "red",
+                          "value": 25
+                        }
+                      ]
+                    }
+                  },
+                  "overrides": []
+                },
+                "options": {
+                  "reduceOptions": {
+                    "calcs": [
+                      "last"
+                    ],
+                    "fields": "",
+                    "values": false
+                  },
+                  "colorMode": "value",
+                  "graphMode": "none",
+                  "textMode": "value"
+                }
+              },
+              {
+                "id": 7,
+                "type": "stat",
+                "title": "Extra rounds",
+                "description": "Retry rounds per 100 blocks. Each one adds seconds.",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "${datasource}"
+                },
+                "gridPos": {
+                  "h": 4,
+                  "w": 4,
+                  "x": 20,
+                  "y": 7
+                },
+                "targets": [
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "100 * clamp_min(sum(rate(tendermint_consensus_step_duration_seconds_count{chain_id=\"$chain_id\",namespace=~\"$ns\",step=\"NewRound\"}[15m])) / sum(rate(tendermint_consensus_step_duration_seconds_count{chain_id=\"$chain_id\",namespace=~\"$ns\",step=\"NewHeight\"}[15m])) - 1, 0) * (max(changes(tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"}[15m])) / max(changes(tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"}[15m])))",
+                    "refId": "A",
+                    "instant": true,
+                    "legendFormat": ""
+                  }
+                ],
+                "fieldConfig": {
+                  "defaults": {
+                    "unit": "suffix: /100",
+                    "decimals": 1,
+                    "mappings": [
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "nan",
+                          "result": {
+                            "text": "No blocks",
+                            "color": "red",
+                            "index": 0
+                          }
+                        }
+                      },
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "text": "No data",
+                            "color": "#8e8e8e",
+                            "index": 1
+                          }
+                        }
+                      }
+                    ],
+                    "thresholds": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "yellow",
+                          "value": 3
+                        },
+                        {
+                          "color": "orange",
+                          "value": 10
+                        },
+                        {
+                          "color": "red",
+                          "value": 25
+                        }
+                      ]
+                    }
+                  },
+                  "overrides": []
+                },
+                "options": {
+                  "reduceOptions": {
+                    "calcs": [
+                      "last"
+                    ],
+                    "fields": "",
+                    "values": false
+                  },
+                  "colorMode": "value",
+                  "graphMode": "none",
+                  "textMode": "value"
+                }
+              },
+              {
+                "id": 10,
+                "type": "timeseries",
+                "title": "Block interval",
+                "description": "Mean time between blocks. Nodes on the same chain should overlap.",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "${datasource}"
+                },
+                "gridPos": {
+                  "h": 9,
+                  "w": 12,
+                  "x": 0,
+                  "y": 11
+                },
+                "targets": [
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "sum by (namespace)(rate(tendermint_consensus_block_interval_seconds_sum{chain_id=\"$chain_id\",namespace=~\"$ns\"}[$__rate_interval])) / sum by (namespace)(rate(tendermint_consensus_block_interval_seconds_count{chain_id=\"$chain_id\",namespace=~\"$ns\"}[$__rate_interval]))",
+                    "refId": "A",
+                    "legendFormat": "{{namespace}}"
+                  },
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "vector($target)",
+                    "refId": "B",
+                    "legendFormat": "Target"
+                  }
+                ],
+                "fieldConfig": {
+                  "defaults": {
+                    "unit": "s",
+                    "custom": {
+                      "drawStyle": "line",
+                      "fillOpacity": 10,
+                      "showPoints": "never",
+                      "lineWidth": 2
+                    },
+                    "thresholds": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        }
+                      ]
+                    }
+                  },
+                  "overrides": [
+                    {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "Target"
+                      },
+                      "properties": [
+                        {
+                          "id": "color",
+                          "value": {
+                            "mode": "fixed",
+                            "fixedColor": "green"
+                          }
+                        },
+                        {
+                          "id": "custom.lineStyle",
+                          "value": {
+                            "fill": "dash",
+                            "dash": [
+                              10,
+                              10
+                            ]
+                          }
+                        },
+                        {
+                          "id": "custom.fillOpacity",
+                          "value": 0
+                        },
+                        {
+                          "id": "custom.lineWidth",
+                          "value": 2
+                        },
+                        {
+                          "id": "custom.stacking",
+                          "value": {
+                            "mode": "none",
+                            "group": "A"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "options": {
+                  "legend": {
+                    "displayMode": "table",
+                    "placement": "right",
+                    "calcs": [
+                      "mean",
+                      "lastNotNull",
+                      "max"
+                    ]
+                  },
+                  "tooltip": {
+                    "mode": "multi",
+                    "sort": "desc"
+                  }
+                }
+              },
+              {
+                "id": 11,
+                "type": "timeseries",
+                "title": "Where each block's time goes",
+                "description": "Time per block in each consensus step. The total is the block interval.\n\n*Commit* (blue) and *NewHeight* (grey) share the commit wait. As *Commit* grows, *NewHeight* shrinks. The total rises only once *NewHeight* reaches zero.\n\nIt spikes at the start of a halt, because retries count toward the last finished blocks.",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "${datasource}"
+                },
+                "gridPos": {
+                  "h": 9,
+                  "w": 12,
+                  "x": 12,
+                  "y": 11
+                },
+                "targets": [
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "sum by (step)(rate(tendermint_consensus_step_duration_seconds_sum{chain_id=\"$chain_id\",namespace=~\"$ns\"}[$__rate_interval])) / on() group_left() (sum(rate(tendermint_consensus_block_interval_seconds_count{chain_id=\"$chain_id\",namespace=~\"$ns\"}[$__rate_interval])) > 0)",
+                    "refId": "A",
+                    "legendFormat": "{{step}}"
+                  },
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "vector($target)",
+                    "refId": "B",
+                    "legendFormat": "Target"
+                  }
+                ],
+                "fieldConfig": {
+                  "defaults": {
+                    "unit": "s",
+                    "custom": {
+                      "drawStyle": "line",
+                      "fillOpacity": 60,
+                      "showPoints": "never",
+                      "lineWidth": 1,
+                      "stacking": {
+                        "mode": "normal",
+                        "group": "A"
+                      }
+                    },
+                    "thresholds": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        }
+                      ]
+                    }
+                  },
+                  "overrides": [
+                    {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "NewHeight"
+                      },
+                      "properties": [
+                        {
+                          "id": "color",
+                          "value": {
+                            "mode": "fixed",
+                            "fixedColor": "#8e8e8e"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "NewRound"
+                      },
+                      "properties": [
+                        {
+                          "id": "color",
+                          "value": {
+                            "mode": "fixed",
+                            "fixedColor": "#b7b7b7"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "Propose"
+                      },
+                      "properties": [
+                        {
+                          "id": "color",
+                          "value": {
+                            "mode": "fixed",
+                            "fixedColor": "yellow"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "Prevote"
+                      },
+                      "properties": [
+                        {
+                          "id": "color",
+                          "value": {
+                            "mode": "fixed",
+                            "fixedColor": "orange"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "PrevoteWait"
+                      },
+                      "properties": [
+                        {
+                          "id": "color",
+                          "value": {
+                            "mode": "fixed",
+                            "fixedColor": "red"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "Precommit"
+                      },
+                      "properties": [
+                        {
+                          "id": "color",
+                          "value": {
+                            "mode": "fixed",
+                            "fixedColor": "purple"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "PrecommitWait"
+                      },
+                      "properties": [
+                        {
+                          "id": "color",
+                          "value": {
+                            "mode": "fixed",
+                            "fixedColor": "dark-red"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "Commit"
+                      },
+                      "properties": [
+                        {
+                          "id": "color",
+                          "value": {
+                            "mode": "fixed",
+                            "fixedColor": "blue"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "Target"
+                      },
+                      "properties": [
+                        {
+                          "id": "color",
+                          "value": {
+                            "mode": "fixed",
+                            "fixedColor": "green"
+                          }
+                        },
+                        {
+                          "id": "custom.lineStyle",
+                          "value": {
+                            "fill": "dash",
+                            "dash": [
+                              10,
+                              10
+                            ]
+                          }
+                        },
+                        {
+                          "id": "custom.fillOpacity",
+                          "value": 0
+                        },
+                        {
+                          "id": "custom.lineWidth",
+                          "value": 2
+                        },
+                        {
+                          "id": "custom.stacking",
+                          "value": {
+                            "mode": "none",
+                            "group": "A"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "options": {
+                  "legend": {
+                    "displayMode": "table",
+                    "placement": "right",
+                    "calcs": [
+                      "mean",
+                      "lastNotNull",
+                      "max"
+                    ]
+                  },
+                  "tooltip": {
+                    "mode": "multi",
+                    "sort": "desc"
+                  }
+                }
+              },
+              {
+                "id": 12,
+                "type": "timeseries",
+                "title": "Voting time per block",
+                "description": "Time per block in each voting step.\n\n**PrevoteWait:** two thirds of prevotes arrived, but not for one block. It grows when other validators are slow.",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "${datasource}"
+                },
+                "gridPos": {
+                  "h": 9,
+                  "w": 12,
+                  "x": 0,
+                  "y": 20
+                },
+                "targets": [
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "sum by (step)(rate(tendermint_consensus_step_duration_seconds_sum{chain_id=\"$chain_id\",namespace=~\"$ns\",step=~\"NewRound|Propose|Prevote|PrevoteWait|Precommit|PrecommitWait\"}[$__rate_interval])) / on() group_left() (sum(rate(tendermint_consensus_block_interval_seconds_count{chain_id=\"$chain_id\",namespace=~\"$ns\"}[$__rate_interval])) > 0)",
+                    "refId": "A",
+                    "legendFormat": "{{step}}"
+                  }
+                ],
+                "fieldConfig": {
+                  "defaults": {
+                    "unit": "s",
+                    "custom": {
+                      "drawStyle": "line",
+                      "fillOpacity": 60,
+                      "showPoints": "never",
+                      "lineWidth": 1,
+                      "stacking": {
+                        "mode": "normal",
+                        "group": "A"
+                      }
+                    },
+                    "thresholds": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        }
+                      ]
+                    }
+                  },
+                  "overrides": [
+                    {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "NewRound"
+                      },
+                      "properties": [
+                        {
+                          "id": "color",
+                          "value": {
+                            "mode": "fixed",
+                            "fixedColor": "#b7b7b7"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "Propose"
+                      },
+                      "properties": [
+                        {
+                          "id": "color",
+                          "value": {
+                            "mode": "fixed",
+                            "fixedColor": "yellow"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "Prevote"
+                      },
+                      "properties": [
+                        {
+                          "id": "color",
+                          "value": {
+                            "mode": "fixed",
+                            "fixedColor": "orange"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "PrevoteWait"
+                      },
+                      "properties": [
+                        {
+                          "id": "color",
+                          "value": {
+                            "mode": "fixed",
+                            "fixedColor": "red"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "Precommit"
+                      },
+                      "properties": [
+                        {
+                          "id": "color",
+                          "value": {
+                            "mode": "fixed",
+                            "fixedColor": "purple"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "PrecommitWait"
+                      },
+                      "properties": [
+                        {
+                          "id": "color",
+                          "value": {
+                            "mode": "fixed",
+                            "fixedColor": "dark-red"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "options": {
+                  "legend": {
+                    "displayMode": "table",
+                    "placement": "right",
+                    "calcs": [
+                      "mean",
+                      "lastNotNull",
+                      "max"
+                    ]
+                  },
+                  "tooltip": {
+                    "mode": "multi",
+                    "sort": "desc"
+                  }
+                }
+              },
+              {
+                "id": 13,
+                "type": "timeseries",
+                "title": "Prevote latency",
+                "description": "Time from a proposal to its prevotes, by the validators' own clocks. Average and slowest are across proposers.\n\n- **Only slowest is high:** one validator is slow or its clock is off.\n- **Gap:** no proposer updated in the last hour, or blocks stopped over 15 minutes ago.\n- **After a restart:** each proposer appears from its second update.",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "${datasource}"
+                },
+                "gridPos": {
+                  "h": 9,
+                  "w": 12,
+                  "x": 12,
+                  "y": 20
+                },
+                "targets": [
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "avg(avg by (proposer_address)(tendermint_consensus_quorum_prevote_delay{chain_id=\"$chain_id\",namespace=~\"$ns\"} and changes(tendermint_consensus_quorum_prevote_delay{chain_id=\"$chain_id\",namespace=~\"$ns\"}[1h]) > 0 and on(namespace, instance) changes(tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"}[15m]) > 0))",
+                    "refId": "A",
+                    "legendFormat": "2/3 of prevotes, average"
+                  },
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "avg(avg by (proposer_address)(tendermint_consensus_full_prevote_delay{chain_id=\"$chain_id\",namespace=~\"$ns\"} and changes(tendermint_consensus_full_prevote_delay{chain_id=\"$chain_id\",namespace=~\"$ns\"}[1h]) > 0 and on(namespace, instance) changes(tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"}[15m]) > 0))",
+                    "refId": "B",
+                    "legendFormat": "All prevotes, average"
+                  },
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "max(tendermint_consensus_quorum_prevote_delay{chain_id=\"$chain_id\",namespace=~\"$ns\"} and changes(tendermint_consensus_quorum_prevote_delay{chain_id=\"$chain_id\",namespace=~\"$ns\"}[1h]) > 0 and on(namespace, instance) changes(tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"}[15m]) > 0)",
+                    "refId": "C",
+                    "legendFormat": "2/3 of prevotes, slowest"
+                  }
+                ],
+                "fieldConfig": {
+                  "defaults": {
+                    "unit": "s",
+                    "custom": {
+                      "drawStyle": "line",
+                      "fillOpacity": 10,
+                      "showPoints": "never",
+                      "lineWidth": 2,
+                      "thresholdsStyle": {
+                        "mode": "dashed"
+                      }
+                    },
+                    "thresholds": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "yellow",
+                          "value": 1
+                        },
+                        {
+                          "color": "red",
+                          "value": 2
+                        }
+                      ]
+                    }
+                  },
+                  "overrides": []
+                },
+                "options": {
+                  "legend": {
+                    "displayMode": "table",
+                    "placement": "right",
+                    "calcs": [
+                      "mean",
+                      "lastNotNull",
+                      "max"
+                    ]
+                  },
+                  "tooltip": {
+                    "mode": "multi",
+                    "sort": "desc"
+                  }
+                }
+              },
+              {
+                "id": 14,
+                "type": "timeseries",
+                "title": "Missing power and extra rounds",
+                "description": "- **Missing power:** precommits that were late or absent, always below a third.\n- **Extra rounds:** retry rounds per 100 blocks, on the right axis.\n- **Byzantine power:** validators reported for double signing. Evidence between two scrapes is not seen.\n\nMissing power and extra rounds cover 15 minutes.",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "${datasource}"
+                },
+                "gridPos": {
+                  "h": 9,
+                  "w": 12,
+                  "x": 0,
+                  "y": 29
+                },
+                "targets": [
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "max(avg_over_time(tendermint_consensus_missing_validators_power{chain_id=\"$chain_id\",namespace=~\"$ns\"}[15m]) / avg_over_time(tendermint_consensus_validators_power{chain_id=\"$chain_id\",namespace=~\"$ns\"}[15m]) * (changes(tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"}[15m]) / changes(tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"}[15m]))) * 100",
+                    "refId": "A",
+                    "legendFormat": "Missing power"
+                  },
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "100 * clamp_min(sum(rate(tendermint_consensus_step_duration_seconds_count{chain_id=\"$chain_id\",namespace=~\"$ns\",step=\"NewRound\"}[15m])) / sum(rate(tendermint_consensus_step_duration_seconds_count{chain_id=\"$chain_id\",namespace=~\"$ns\",step=\"NewHeight\"}[15m])) - 1, 0) * (max(changes(tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"}[15m])) / max(changes(tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"}[15m])))",
+                    "refId": "B",
+                    "legendFormat": "Extra rounds /100"
+                  },
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "max(max_over_time((tendermint_consensus_byzantine_validators_power{chain_id=\"$chain_id\",namespace=~\"$ns\"} / tendermint_consensus_validators_power{chain_id=\"$chain_id\",namespace=~\"$ns\"})[$__rate_interval:5s]) * (changes(tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"}[15m]) / changes(tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"}[15m]))) * 100",
+                    "refId": "C",
+                    "legendFormat": "Byzantine power"
+                  }
+                ],
+                "fieldConfig": {
+                  "defaults": {
+                    "unit": "percent",
+                    "custom": {
+                      "drawStyle": "line",
+                      "fillOpacity": 10,
+                      "showPoints": "never",
+                      "lineWidth": 2
+                    },
+                    "thresholds": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        }
+                      ]
+                    },
+                    "decimals": 1
+                  },
+                  "overrides": [
+                    {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "Extra rounds /100"
+                      },
+                      "properties": [
+                        {
+                          "id": "unit",
+                          "value": "none"
+                        },
+                        {
+                          "id": "custom.axisPlacement",
+                          "value": "right"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "options": {
+                  "legend": {
+                    "displayMode": "table",
+                    "placement": "right",
+                    "calcs": [
+                      "mean",
+                      "lastNotNull",
+                      "max"
+                    ]
+                  },
+                  "tooltip": {
+                    "mode": "multi",
+                    "sort": "desc"
+                  }
+                }
+              },
+              {
+                "id": 15,
+                "type": "timeseries",
+                "title": "Block load",
+                "description": "Averages per block, and the mempool size now. More transactions usually mean longer execution.",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "${datasource}"
+                },
+                "gridPos": {
+                  "h": 9,
+                  "w": 12,
+                  "x": 12,
+                  "y": 29
+                },
+                "targets": [
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "sum(rate(tendermint_consensus_total_txs{chain_id=\"$chain_id\",namespace=~\"$ns\"}[$__rate_interval])) / sum(rate(tendermint_consensus_block_interval_seconds_count{chain_id=\"$chain_id\",namespace=~\"$ns\"}[$__rate_interval]))",
+                    "refId": "A",
+                    "legendFormat": "Transactions per block"
+                  },
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "sum(rate(tendermint_consensus_chain_size_bytes{chain_id=\"$chain_id\",namespace=~\"$ns\"}[$__rate_interval])) / sum(rate(tendermint_consensus_block_interval_seconds_count{chain_id=\"$chain_id\",namespace=~\"$ns\"}[$__rate_interval])) / 1024",
+                    "refId": "B",
+                    "legendFormat": "Block size (KiB)"
+                  },
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "max(tendermint_mempool_size{chain_id=\"$chain_id\",namespace=~\"$ns\"})",
+                    "refId": "C",
+                    "legendFormat": "Mempool transactions"
+                  }
+                ],
+                "fieldConfig": {
+                  "defaults": {
+                    "unit": "none",
+                    "custom": {
+                      "drawStyle": "line",
+                      "fillOpacity": 10,
+                      "showPoints": "never",
+                      "lineWidth": 2
+                    },
+                    "thresholds": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        }
+                      ]
+                    },
+                    "decimals": 0
+                  },
+                  "overrides": []
+                },
+                "options": {
+                  "legend": {
+                    "displayMode": "table",
+                    "placement": "right",
+                    "calcs": [
+                      "mean",
+                      "lastNotNull",
+                      "max"
+                    ]
+                  },
+                  "tooltip": {
+                    "mode": "multi",
+                    "sort": "desc"
+                  }
+                }
+              },
+              {
+                "id": 20,
+                "type": "row",
+                "title": "Selected nodes",
+                "collapsed": false,
+                "gridPos": {
+                  "h": 1,
+                  "w": 24,
+                  "x": 0,
+                  "y": 38
+                },
+                "panels": []
+              },
+              {
+                "id": 21,
+                "type": "table",
+                "title": "Node status",
+                "description": "- **Last block:** time since the node's height last changed.\n- **FinalizeBlock:** mean time to execute a block.\n- **State commit:** mean time to write a block's state to disk.\n- **Commit wait used:** share of the wait spent receiving, executing and storing the block. At 100%, every block starts late.\n- **No wait left:** share of blocks with under 0.1 s of the wait left.\n\nAll but *Last block* cover 15 minutes. Replicas in one namespace share a row: the worst *Last block*, and averages for the rest.",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "${datasource}"
+                },
+                "gridPos": {
+                  "h": 7,
+                  "w": 24,
+                  "x": 0,
+                  "y": 39
+                },
+                "targets": [
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "max by (namespace)((time() - (max by (namespace, pod)(max_over_time((timestamp(tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"}) and on(namespace, instance) (idelta(tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"}[2m]) > 0 or on(namespace, instance) {__name__=~\"tendermint_(blocksync|statesync)_syncing\",chain_id=\"$chain_id\",namespace=~\"$ns\"} == 1))[6h:15s])) or min by (namespace, pod)(min_over_time(timestamp(tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"})[6h:15s])))) and on(namespace, pod) (tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"} unless on(namespace, instance) {__name__=~\"tendermint_(blocksync|statesync)_syncing\",chain_id=\"$chain_id\",namespace=~\"$ns\"} == 1) or max by (namespace, pod)({__name__=~\"tendermint_(blocksync|statesync)_syncing\",chain_id=\"$chain_id\",namespace=~\"$ns\"} == 1) * 0 + 119.1 or max by (namespace, pod)(last_over_time(tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"}[6h])) * 0 + 119.2)",
+                    "refId": "A",
+                    "instant": true,
+                    "format": "table",
+                    "legendFormat": ""
+                  },
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "sum by (namespace)(rate(tendermint_abci_connection_method_timing_seconds_sum{chain_id=\"$chain_id\",namespace=~\"$ns\",method=\"finalize_block\"}[15m])) / sum by (namespace)(rate(tendermint_abci_connection_method_timing_seconds_count{chain_id=\"$chain_id\",namespace=~\"$ns\",method=\"finalize_block\"}[15m]))",
+                    "refId": "B",
+                    "instant": true,
+                    "format": "table",
+                    "legendFormat": ""
+                  },
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "sum by (namespace)(rate(tendermint_abci_connection_method_timing_seconds_sum{chain_id=\"$chain_id\",namespace=~\"$ns\",method=\"commit\"}[15m])) / sum by (namespace)(rate(tendermint_abci_connection_method_timing_seconds_count{chain_id=\"$chain_id\",namespace=~\"$ns\",method=\"commit\"}[15m]))",
+                    "refId": "C",
+                    "instant": true,
+                    "format": "table",
+                    "legendFormat": ""
+                  },
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "100 / (1 + (sum by (namespace)(rate(tendermint_consensus_step_duration_seconds_sum{chain_id=\"$chain_id\",namespace=~\"$ns\",step=\"NewHeight\"}[15m])) / sum by (namespace)(rate(tendermint_consensus_step_duration_seconds_count{chain_id=\"$chain_id\",namespace=~\"$ns\",step=\"NewHeight\"}[15m]))) / (sum by (namespace)(rate(tendermint_consensus_step_duration_seconds_sum{chain_id=\"$chain_id\",namespace=~\"$ns\",step=\"Commit\"}[15m])) / sum by (namespace)(rate(tendermint_consensus_step_duration_seconds_count{chain_id=\"$chain_id\",namespace=~\"$ns\",step=\"Commit\"}[15m]))))",
+                    "refId": "D",
+                    "instant": true,
+                    "format": "table",
+                    "legendFormat": ""
+                  },
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "100 * sum by (namespace)(rate(tendermint_consensus_step_duration_seconds_bucket{chain_id=\"$chain_id\",namespace=~\"$ns\",step=\"NewHeight\",le=\"0.1\"}[15m])) / sum by (namespace)(rate(tendermint_consensus_step_duration_seconds_count{chain_id=\"$chain_id\",namespace=~\"$ns\",step=\"NewHeight\"}[15m]))",
+                    "refId": "E",
+                    "instant": true,
+                    "format": "table",
+                    "legendFormat": ""
+                  }
+                ],
+                "transformations": [
+                  {
+                    "id": "joinByField",
+                    "options": {
+                      "byField": "namespace",
+                      "mode": "outer"
+                    }
+                  },
+                  {
+                    "id": "organize",
+                    "options": {
+                      "excludeByName": {
+                        "Time": true,
+                        "Time 1": true,
+                        "Time 2": true,
+                        "Time 3": true,
+                        "Time 4": true,
+                        "Time 5": true
+                      },
+                      "renameByName": {
+                        "namespace": "Node",
+                        "Value #A": "Last block",
+                        "Value #B": "FinalizeBlock",
+                        "Value #C": "State commit",
+                        "Value #D": "Commit wait used",
+                        "Value #E": "No wait left"
+                      }
+                    }
+                  }
+                ],
+                "fieldConfig": {
+                  "defaults": {
+                    "custom": {
+                      "align": "left"
+                    },
+                    "mappings": [
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "nan",
+                          "result": {
+                            "text": "No blocks",
+                            "color": "red",
+                            "index": 0
+                          }
+                        }
+                      },
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "text": "No data",
+                            "color": "#8e8e8e",
+                            "index": 1
+                          }
+                        }
+                      }
+                    ],
+                    "thresholds": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        }
+                      ]
+                    }
+                  },
+                  "overrides": [
+                    {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "Last block"
+                      },
+                      "properties": [
+                        {
+                          "id": "unit",
+                          "value": "s"
+                        },
+                        {
+                          "id": "decimals",
+                          "value": 0
+                        },
+                        {
+                          "id": "thresholds",
+                          "value": {
+                            "mode": "absolute",
+                            "steps": [
+                              {
+                                "color": "green",
+                                "value": null
+                              },
+                              {
+                                "color": "yellow",
+                                "value": 60
+                              },
+                              {
+                                "color": "red",
+                                "value": 120
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "id": "mappings",
+                          "value": [
+                            {
+                              "type": "special",
+                              "options": {
+                                "match": "nan",
+                                "result": {
+                                  "text": "No blocks",
+                                  "color": "red",
+                                  "index": 0
+                                }
+                              }
+                            },
+                            {
+                              "type": "special",
+                              "options": {
+                                "match": "null",
+                                "result": {
+                                  "text": "No data",
+                                  "color": "#8e8e8e",
+                                  "index": 1
+                                }
+                              }
+                            },
+                            {
+                              "type": "value",
+                              "options": {
+                                "119.1": {
+                                  "text": "Syncing",
+                                  "color": "blue",
+                                  "index": 2
+                                },
+                                "119.2": {
+                                  "text": "No data",
+                                  "color": "#8e8e8e",
+                                  "index": 3
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "id": "custom.cellOptions",
+                          "value": {
+                            "type": "color-text"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "FinalizeBlock"
+                      },
+                      "properties": [
+                        {
+                          "id": "unit",
+                          "value": "s"
+                        },
+                        {
+                          "id": "decimals",
+                          "value": 1
+                        },
+                        {
+                          "id": "custom.cellOptions",
+                          "value": {
+                            "type": "color-text"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "State commit"
+                      },
+                      "properties": [
+                        {
+                          "id": "unit",
+                          "value": "s"
+                        },
+                        {
+                          "id": "decimals",
+                          "value": 1
+                        },
+                        {
+                          "id": "thresholds",
+                          "value": {
+                            "mode": "absolute",
+                            "steps": [
+                              {
+                                "color": "green",
+                                "value": null
+                              },
+                              {
+                                "color": "yellow",
+                                "value": 0.5
+                              },
+                              {
+                                "color": "orange",
+                                "value": 1
+                              },
+                              {
+                                "color": "red",
+                                "value": 2
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "id": "custom.cellOptions",
+                          "value": {
+                            "type": "color-text"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "Commit wait used"
+                      },
+                      "properties": [
+                        {
+                          "id": "unit",
+                          "value": "percent"
+                        },
+                        {
+                          "id": "decimals",
+                          "value": 1
+                        },
+                        {
+                          "id": "thresholds",
+                          "value": {
+                            "mode": "absolute",
+                            "steps": [
+                              {
+                                "color": "green",
+                                "value": null
+                              },
+                              {
+                                "color": "yellow",
+                                "value": 50
+                              },
+                              {
+                                "color": "orange",
+                                "value": 80
+                              },
+                              {
+                                "color": "red",
+                                "value": 95
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "id": "custom.cellOptions",
+                          "value": {
+                            "type": "color-text"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "No wait left"
+                      },
+                      "properties": [
+                        {
+                          "id": "unit",
+                          "value": "percent"
+                        },
+                        {
+                          "id": "decimals",
+                          "value": 1
+                        },
+                        {
+                          "id": "thresholds",
+                          "value": {
+                            "mode": "absolute",
+                            "steps": [
+                              {
+                                "color": "green",
+                                "value": null
+                              },
+                              {
+                                "color": "yellow",
+                                "value": 1
+                              },
+                              {
+                                "color": "orange",
+                                "value": 5
+                              },
+                              {
+                                "color": "red",
+                                "value": 20
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "id": "custom.cellOptions",
+                          "value": {
+                            "type": "color-text"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "options": {
+                  "showHeader": true,
+                  "cellHeight": "sm",
+                  "sortBy": [
+                    {
+                      "displayName": "Node",
+                      "desc": false
+                    }
+                  ]
+                }
+              },
+              {
+                "id": 25,
+                "type": "timeseries",
+                "title": "Execution time",
+                "description": "- **Commit step:** receives the rest of the block, then runs FinalizeBlock and the state commit.\n- **Commit wait:** the Commit and NewHeight steps together, normally `timeout_commit`.\n\nIf the Commit step overruns the wait, both lines rise.",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "${datasource}"
+                },
+                "gridPos": {
+                  "h": 9,
+                  "w": 12,
+                  "x": 0,
+                  "y": 46
+                },
+                "targets": [
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "sum by (namespace)(rate(tendermint_consensus_step_duration_seconds_sum{chain_id=\"$chain_id\",namespace=~\"$ns\",step=\"Commit\"}[$__rate_interval])) / sum by (namespace)(rate(tendermint_consensus_step_duration_seconds_count{chain_id=\"$chain_id\",namespace=~\"$ns\",step=\"Commit\"}[$__rate_interval]))",
+                    "refId": "A",
+                    "legendFormat": "Commit step {{namespace}}"
+                  },
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "sum by (namespace)(rate(tendermint_abci_connection_method_timing_seconds_sum{chain_id=\"$chain_id\",namespace=~\"$ns\",method=\"finalize_block\"}[$__rate_interval])) / sum by (namespace)(rate(tendermint_abci_connection_method_timing_seconds_count{chain_id=\"$chain_id\",namespace=~\"$ns\",method=\"finalize_block\"}[$__rate_interval]))",
+                    "refId": "B",
+                    "legendFormat": "FinalizeBlock {{namespace}}"
+                  },
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "sum by (namespace)(rate(tendermint_abci_connection_method_timing_seconds_sum{chain_id=\"$chain_id\",namespace=~\"$ns\",method=\"commit\"}[$__rate_interval])) / sum by (namespace)(rate(tendermint_abci_connection_method_timing_seconds_count{chain_id=\"$chain_id\",namespace=~\"$ns\",method=\"commit\"}[$__rate_interval]))",
+                    "refId": "C",
+                    "legendFormat": "State commit {{namespace}}"
+                  },
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "sum by (namespace)(rate(tendermint_consensus_step_duration_seconds_sum{chain_id=\"$chain_id\",namespace=~\"$ns\",step=\"Commit\"}[$__rate_interval])) / sum by (namespace)(rate(tendermint_consensus_step_duration_seconds_count{chain_id=\"$chain_id\",namespace=~\"$ns\",step=\"Commit\"}[$__rate_interval])) + sum by (namespace)(rate(tendermint_consensus_step_duration_seconds_sum{chain_id=\"$chain_id\",namespace=~\"$ns\",step=\"NewHeight\"}[$__rate_interval])) / sum by (namespace)(rate(tendermint_consensus_step_duration_seconds_count{chain_id=\"$chain_id\",namespace=~\"$ns\",step=\"NewHeight\"}[$__rate_interval]))",
+                    "refId": "D",
+                    "legendFormat": "Commit wait {{namespace}}"
+                  }
+                ],
+                "fieldConfig": {
+                  "defaults": {
+                    "unit": "s",
+                    "custom": {
+                      "drawStyle": "line",
+                      "fillOpacity": 10,
+                      "showPoints": "never",
+                      "lineWidth": 2
+                    },
+                    "thresholds": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        }
+                      ]
+                    }
+                  },
+                  "overrides": []
+                },
+                "options": {
+                  "legend": {
+                    "displayMode": "table",
+                    "placement": "right",
+                    "calcs": [
+                      "mean",
+                      "lastNotNull",
+                      "max"
+                    ]
+                  },
+                  "tooltip": {
+                    "mode": "multi",
+                    "sort": "desc"
+                  }
+                }
+              },
+              {
+                "id": 26,
+                "type": "timeseries",
+                "title": "Blocks with no wait left",
+                "description": "Share of blocks with under 0.1 s of the commit wait left.\n\nShows slow blocks that averages hide.",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "${datasource}"
+                },
+                "gridPos": {
+                  "h": 9,
+                  "w": 12,
+                  "x": 12,
+                  "y": 46
+                },
+                "targets": [
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "100 * sum by (namespace)(rate(tendermint_consensus_step_duration_seconds_bucket{chain_id=\"$chain_id\",namespace=~\"$ns\",step=\"NewHeight\",le=\"0.1\"}[$__rate_interval])) / sum by (namespace)(rate(tendermint_consensus_step_duration_seconds_count{chain_id=\"$chain_id\",namespace=~\"$ns\",step=\"NewHeight\"}[$__rate_interval]))",
+                    "refId": "A",
+                    "legendFormat": "{{namespace}}"
+                  }
+                ],
+                "fieldConfig": {
+                  "defaults": {
+                    "unit": "percent",
+                    "custom": {
+                      "drawStyle": "line",
+                      "fillOpacity": 10,
+                      "showPoints": "never",
+                      "lineWidth": 2,
+                      "thresholdsStyle": {
+                        "mode": "dashed"
+                      }
+                    },
+                    "thresholds": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "yellow",
+                          "value": 1
+                        },
+                        {
+                          "color": "orange",
+                          "value": 5
+                        },
+                        {
+                          "color": "red",
+                          "value": 20
+                        }
+                      ]
+                    },
+                    "decimals": 1
+                  },
+                  "overrides": []
+                },
+                "options": {
+                  "legend": {
+                    "displayMode": "table",
+                    "placement": "right",
+                    "calcs": [
+                      "mean",
+                      "lastNotNull",
+                      "max"
+                    ]
+                  },
+                  "tooltip": {
+                    "mode": "multi",
+                    "sort": "desc"
+                  }
+                }
+              },
+              {
+                "id": 27,
+                "type": "timeseries",
+                "title": "Other ABCI calls",
+                "description": "Mean time per call.\n\n- **process_proposal:** runs during voting.\n- **prepare_proposal:** runs only when this node proposes.",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "${datasource}"
+                },
+                "gridPos": {
+                  "h": 9,
+                  "w": 12,
+                  "x": 0,
+                  "y": 55
+                },
+                "targets": [
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "sum by (namespace, method)(rate(tendermint_abci_connection_method_timing_seconds_sum{chain_id=\"$chain_id\",namespace=~\"$ns\",method=~\"process_proposal|prepare_proposal|check_tx|query\"}[$__rate_interval])) / sum by (namespace, method)(rate(tendermint_abci_connection_method_timing_seconds_count{chain_id=\"$chain_id\",namespace=~\"$ns\",method=~\"process_proposal|prepare_proposal|check_tx|query\"}[$__rate_interval]))",
+                    "refId": "A",
+                    "legendFormat": "{{method}} {{namespace}}"
+                  }
+                ],
+                "fieldConfig": {
+                  "defaults": {
+                    "unit": "s",
+                    "custom": {
+                      "drawStyle": "line",
+                      "fillOpacity": 10,
+                      "showPoints": "never",
+                      "lineWidth": 2,
+                      "thresholdsStyle": {
+                        "mode": "dashed"
+                      }
+                    },
+                    "thresholds": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "yellow",
+                          "value": 0.5
+                        },
+                        {
+                          "color": "red",
+                          "value": 1
+                        }
+                      ]
+                    }
+                  },
+                  "overrides": []
+                },
+                "options": {
+                  "legend": {
+                    "displayMode": "table",
+                    "placement": "right",
+                    "calcs": [
+                      "mean",
+                      "lastNotNull",
+                      "max"
+                    ]
+                  },
+                  "tooltip": {
+                    "mode": "multi",
+                    "sort": "desc"
+                  }
+                }
+              },
+              {
+                "id": 28,
+                "type": "timeseries",
+                "title": "Missed signatures",
+                "description": "Blocks this validator did not sign while in the active set. *Last 5 min* shows whether it is still missing them.\n\n**Not counted:**\n\n- blocks missed while the node was down or syncing\n- the first miss after a restart",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "${datasource}"
+                },
+                "gridPos": {
+                  "h": 9,
+                  "w": 12,
+                  "x": 12,
+                  "y": 55
+                },
+                "targets": [
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "sum by (namespace)(increase(tendermint_consensus_validator_missed_blocks{chain_id=\"$chain_id\",namespace=~\"$ns\"}[1h])) and on(namespace) tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"}",
+                    "refId": "A",
+                    "legendFormat": "Last hour {{namespace}}"
+                  },
+                  {
+                    "datasource": {
+                      "type": "prometheus",
+                      "uid": "${datasource}"
+                    },
+                    "expr": "sum by (namespace)(increase(tendermint_consensus_validator_missed_blocks{chain_id=\"$chain_id\",namespace=~\"$ns\"}[5m])) and on(namespace) tendermint_consensus_height{chain_id=\"$chain_id\",namespace=~\"$ns\"}",
+                    "refId": "B",
+                    "legendFormat": "Last 5 min {{namespace}}"
+                  }
+                ],
+                "fieldConfig": {
+                  "defaults": {
+                    "unit": "none",
+                    "custom": {
+                      "drawStyle": "line",
+                      "fillOpacity": 10,
+                      "showPoints": "never",
+                      "lineWidth": 2
+                    },
+                    "thresholds": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        }
+                      ]
+                    },
+                    "decimals": 0
+                  },
+                  "overrides": []
+                },
+                "options": {
+                  "legend": {
+                    "displayMode": "table",
+                    "placement": "right",
+                    "calcs": [
+                      "mean",
+                      "lastNotNull",
+                      "max"
+                    ]
+                  },
+                  "tooltip": {
+                    "mode": "multi",
+                    "sort": "desc"
+                  }
+                }
+              }
+            ],
+            "templating": {
+              "list": [
+                {
+                  "name": "datasource",
+                  "label": "Datasource",
+                  "type": "datasource",
+                  "query": "prometheus",
+                  "current": {},
+                  "refresh": 1
+                },
+                {
+                  "name": "chain_id",
+                  "label": "Chain ID",
+                  "type": "query",
+                  "datasource": {
+                    "type": "prometheus",
+                    "uid": "${datasource}"
+                  },
+                  "refresh": 2,
+                  "sort": 1,
+                  "query": {
+                    "query": "label_values(tendermint_consensus_height, chain_id)",
+                    "refId": "chain"
+                  },
+                  "includeAll": false,
+                  "multi": false,
+                  "current": {}
+                },
+                {
+                  "name": "ns",
+                  "label": "Namespace",
+                  "type": "query",
+                  "datasource": {
+                    "type": "prometheus",
+                    "uid": "${datasource}"
+                  },
+                  "refresh": 2,
+                  "sort": 1,
+                  "query": {
+                    "query": "label_values(tendermint_consensus_height{chain_id=\"$chain_id\"}, namespace)",
+                    "refId": "ns"
+                  },
+                  "includeAll": true,
+                  "multi": true,
+                  "current": {
+                    "selected": true,
+                    "text": [
+                      "All"
+                    ],
+                    "value": [
+                      "$__all"
+                    ]
+                  },
+                  "allValue": ".+"
+                },
+                {
+                  "name": "target",
+                  "label": "Target (s)",
+                  "type": "custom",
+                  "query": "1,2,3,4,5,6,7,8,9,10",
+                  "allowCustomValue": false,
+                  "includeAll": false,
+                  "multi": false,
+                  "current": {
+                    "selected": true,
+                    "text": "6",
+                    "value": "6"
+                  },
+                  "options": [
+                    {
+                      "selected": false,
+                      "text": "1",
+                      "value": "1"
+                    },
+                    {
+                      "selected": false,
+                      "text": "2",
+                      "value": "2"
+                    },
+                    {
+                      "selected": false,
+                      "text": "3",
+                      "value": "3"
+                    },
+                    {
+                      "selected": false,
+                      "text": "4",
+                      "value": "4"
+                    },
+                    {
+                      "selected": false,
+                      "text": "5",
+                      "value": "5"
+                    },
+                    {
+                      "selected": true,
+                      "text": "6",
+                      "value": "6"
+                    },
+                    {
+                      "selected": false,
+                      "text": "7",
+                      "value": "7"
+                    },
+                    {
+                      "selected": false,
+                      "text": "8",
+                      "value": "8"
+                    },
+                    {
+                      "selected": false,
+                      "text": "9",
+                      "value": "9"
+                    },
+                    {
+                      "selected": false,
+                      "text": "10",
+                      "value": "10"
+                    }
+                  ]
+                }
+              ]
+            }
           }
