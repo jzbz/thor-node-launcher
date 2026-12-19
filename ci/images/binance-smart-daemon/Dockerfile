@@ -3,9 +3,9 @@ FROM debian:13-slim
 COPY version /version
 WORKDIR /home/bsc
 
-# Checksums of the v1.8.2 release assets as recorded by GitHub at upload.
+# Checksums of the v1.8.3 release assets as recorded by GitHub at upload.
 # mainnet.zip has not changed since v1.7.7 and keeps that checksum.
-ARG GETH_SHA256=3009f9580dcca1f88123f908d004de487f594b8c6b370830e473c17da0b8e6ee
+ARG GETH_SHA256=d00197e25c924fe4f5a472e36b4e903d98c9fc427624f248de66c683abbd6195
 ARG MAINNET_ZIP_SHA256=522cb9902437df2368008b28bebb6b5c35ec026bf2ec41af40117ff507f53fa7
 
 RUN TAG="v$(sed 's/-.*//' /version)" && \
