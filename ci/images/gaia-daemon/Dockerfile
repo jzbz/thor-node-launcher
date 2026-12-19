@@ -2,13 +2,13 @@
 # Build
 ########################################################################################
 
-# Gaia v29.2.0 is the binary for the v29.2.0 software upgrade (Cosmos Hub proposal 1062,
-# height 34181000, ~2026-12-04 13:30 UTC): state-breaking ML-DSA-65 support in IBC 07-tendermint
-# counterparty headers, CometBFT 0.38.26, Go 1.26.11. Like v29.1.0 the release ships the static
+# Gaia v29.2.1 publishes the source of the security fixes in the binary-only v29.2.0 release
+# (emergency coordinated restart at halt-height 34125530 on 2026-12-01): CometBFT v0.38.27,
+# Cosmos SDK v0.53.9, wasmd v0.60.11 and wasmvm v2.3.7. It is a drop-in replacement for v29.2.0
+# with no halt height and no governance upgrade. Like v29.2.0 the release ships the static
 # linux/amd64 binary directly (gaiad-v${VERSION}-linux-amd64, no tarball), signed with the Gaia
 # release key (https://github.com/cosmos/security/tree/main/release/gaia/signing). We pin the
-# binary checksum and verify the detached signature against the vendored public key (the
-# proposal's upgrade plan carries no binaries, so the checksum comes from the release).
+# binary checksum and verify the detached signature against the vendored public key.
 #
 # The 28.2.0 and 28.3.0 security builds were only published to
 # https://hub-security-binary-distribution.s3.us-east-2.amazonaws.com/v${VERSION}; public
@@ -30,7 +30,7 @@ RUN gpg --batch --show-keys --with-colons cosmos-release.asc > keys.txt && \
   grep -q "^fpr:::::::::${RELEASE_SIGNING_FINGERPRINT}:$" keys.txt && \
   gpg --batch --dearmor -o cosmos-release.gpg cosmos-release.asc
 
-ARG BINARY_SHA256=0ea4213c8aa73e541f533671ca75d7e41d957ccbc59e81eaee39b3ade8f4caaf
+ARG BINARY_SHA256=ba91427613508982fd1360b83f35192f68c9656669a5c1693ee5a540bba8a461
 RUN VERSION="$(sed 's/-.*//' /version)" && \
   BASE_URL="https://github.com/cosmos/gaia/releases/download/v${VERSION}" && \
   BIN="gaiad-v${VERSION}-linux-amd64" && \
