@@ -64,3 +64,6 @@ zcash-daemon:
 
 monero-daemon:
   enabled: true
+
+decred-daemon:
+  enabled: false

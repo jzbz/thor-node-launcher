@@ -422,6 +422,11 @@ spec:
             {{- if default .Values.signer.passwordSecret .Values.global.passwordSecret }}
             {{- include "thornode.signerPasswdMount" . | nindent 12 }}
             {{- end }}
+            {{- if .Values.bifrost.decredTlsSecret }}
+            - name: decred-tls
+              mountPath: /etc/decred-tls
+              readOnly: true
+            {{- end }}
           env:
             - name: EXTERNAL_IP
               valueFrom:
@@ -521,6 +526,15 @@ spec:
         {{- end }}
         {{- if default .Values.signer.passwordSecret .Values.global.passwordSecret }}
         {{- include "thornode.signerPasswdVolume" . | nindent 8 }}
+        {{- end }}
+        {{- if .Values.bifrost.decredTlsSecret }}
+        - name: decred-tls
+          secret:
+            secretName: {{ .Values.bifrost.decredTlsSecret }}
+            defaultMode: 0444
+            items:
+              - key: rpc.cert
+                path: rpc.cert
         {{- end }}
       {{- with .Values.bifrost.nodeSelector }}
       nodeSelector:

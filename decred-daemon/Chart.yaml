@@ -1,0 +1,7 @@
+apiVersion: v2
+name: decred-daemon
+description: Decred Daemon (dcrd --txindex) Component
+type: application
+version: 0.1.0
+
+appVersion: 2.1.4

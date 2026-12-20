@@ -118,6 +118,8 @@ spec:
           port: 7007  # cardano n2c
         - protocol: TCP
           port: 30003 # ton lite
+        - protocol: TCP
+          port: 9109  # decred daemon rpc (https)
     # In-cluster gaia-daemon (CosmosFullNode without external-egress-only label).
     - to:
         - podSelector:

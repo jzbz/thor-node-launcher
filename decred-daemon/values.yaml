@@ -1,0 +1,59 @@
+# Default values for decred-daemon.
+
+replicaCount: 1
+
+net: mainnet
+
+image:
+  name: registry.gitlab.com/thorchain/devops/node-launcher
+  tag: decred-daemon-2.1.4
+  hash: ""
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+podSecurityContext: {}
+securityContext: {}
+
+# Optional Kubernetes Secret providing TLS cert/key (keys: rpc.cert, rpc.key)
+# shared with Bifrost via thornode.bifrost.decredTlsSecret.
+tlsSecret: ""
+
+# Optional Kubernetes Secret providing RPC credentials (keys: username, password).
+rpcAuthSecret: ""
+rpcUser: thorchain
+rpcPassword: password
+
+service:
+  type: ClusterIP
+  port:
+    p2p: 9108
+    rpc: 9109
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts: []
+  tls: []
+
+persistence:
+  enabled: true
+  size: 50Gi
+  accessMode: ReadWriteOnce
+  # storageClass: "-"
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 2Gi
+  limits:
+    cpu: 4
+    memory: 6Gi
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}

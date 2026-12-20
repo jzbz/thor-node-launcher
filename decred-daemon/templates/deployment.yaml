@@ -1,0 +1,140 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "decred-daemon.fullname" . }}
+  labels:
+    {{- include "decred-daemon.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "decred-daemon.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        network-policy: external-egress-only
+        {{- include "decred-daemon.labels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      serviceAccountName: default
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ .Chart.Name }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- if .Values.image.hash }}
+          image: {{ .Values.image.name }}:{{ .Values.image.tag | default .Chart.AppVersion }}@sha256:{{ .Values.image.hash }}
+          {{- else }}
+          image: {{ .Values.image.name }}:{{ .Values.image.tag | default .Chart.AppVersion }}
+          {{- end }}
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: NET
+              value: {{ .Values.net | default "mainnet" | quote }}
+            - name: RPC_PORT
+              value: {{ .Values.service.port.rpc | quote }}
+            - name: P2P_PORT
+              value: {{ .Values.service.port.p2p | quote }}
+            {{- if .Values.tlsSecret }}
+            - name: DCRD_RPCCERT
+              value: /etc/decred-tls/rpc.cert
+            - name: DCRD_RPCKEY
+              value: /etc/decred-tls/rpc.key
+            {{- end }}
+            {{- if .Values.rpcAuthSecret }}
+            - name: RPC_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.rpcAuthSecret }}
+                  key: username
+            - name: RPC_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.rpcAuthSecret }}
+                  key: password
+            {{- else }}
+            - name: RPC_USER
+              value: {{ .Values.rpcUser | quote }}
+            - name: RPC_PASS
+              value: {{ .Values.rpcPassword | quote }}
+            {{- end }}
+          ports:
+            - name: p2p
+              containerPort: {{ .Values.service.port.p2p }}
+            - name: rpc
+              containerPort: {{ .Values.service.port.rpc }}
+          startupProbe:
+            failureThreshold: 1800
+            periodSeconds: 10
+            timeoutSeconds: 5
+            initialDelaySeconds: 10
+            exec:
+              command: ["/scripts/probe.sh", "live"]
+          livenessProbe:
+            failureThreshold: 18
+            periodSeconds: 10
+            timeoutSeconds: 5
+            initialDelaySeconds: 10
+            exec:
+              command: ["/scripts/probe.sh", "live"]
+          readinessProbe:
+            failureThreshold: 6
+            successThreshold: 3
+            periodSeconds: 10
+            timeoutSeconds: 5
+            initialDelaySeconds: 10
+            exec:
+              command: ["/scripts/probe.sh", "ready"]
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: /home/decred/.dcrd
+            {{- if .Values.tlsSecret }}
+            - name: decred-tls
+              mountPath: /etc/decred-tls
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: data
+          {{- if and .Values.persistence.enabled (not .Values.persistence.hostPath) }}
+          persistentVolumeClaim:
+            claimName: {{ if .Values.persistence.existingClaim }}{{ .Values.persistence.existingClaim }}{{- else }}{{ template "decred-daemon.fullname" . }}{{- end }}
+          {{- else if and .Values.persistence.enabled .Values.persistence.hostPath }}
+          hostPath:
+            path: {{ .Values.persistence.hostPath }}
+            type: DirectoryOrCreate
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- if .Values.tlsSecret }}
+        - name: decred-tls
+          secret:
+            secretName: {{ .Values.tlsSecret }}
+            defaultMode: 0400
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

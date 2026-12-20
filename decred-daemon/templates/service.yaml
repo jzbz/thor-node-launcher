@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "decred-daemon.fullname" . }}
+  labels:
+    {{- include "decred-daemon.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    - name: p2p
+      port: {{ .Values.service.port.p2p }}
+      targetPort: p2p
+      {{- if eq .Values.service.type "NodePort" }}
+      nodePort: {{ .Values.service.port.p2p }}
+      {{- end }}
+    - name: rpc
+      port: {{ .Values.service.port.rpc }}
+      targetPort: rpc
+      {{- if eq .Values.service.type "NodePort" }}
+      nodePort: {{ .Values.service.port.rpc }}
+      {{- end }}
+  selector:
+    {{- include "decred-daemon.selectorLabels" . | nindent 4 }}

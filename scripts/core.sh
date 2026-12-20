@@ -161,7 +161,7 @@ get_node_info_short() {
 # in scale_services, so `SERVICE=all` only touches workloads we explicitly
 # support — not arbitrary Deployments/StatefulSets that happen to live in the
 # namespace.
-SERVICES=(thornode bifrost gateway midgard gaia-daemon ethereum-daemon bitcoin-daemon litecoin-daemon bitcoin-cash-daemon dogecoin-daemon avalanche-daemon binance-smart-daemon base-daemon xrp-daemon tron-daemon ton-daemon cardano-daemon zcash-daemon monero-daemon)
+SERVICES=(thornode bifrost gateway midgard gaia-daemon ethereum-daemon bitcoin-daemon litecoin-daemon bitcoin-cash-daemon dogecoin-daemon avalanche-daemon binance-smart-daemon base-daemon xrp-daemon tron-daemon ton-daemon cardano-daemon zcash-daemon monero-daemon decred-daemon)
 
 # Workload lookups for the scale scripts. Each returns 0 when found, 2 when the
 # workload is not deployed and 1 when the lookup itself failed (RBAC,
@@ -559,7 +559,7 @@ scale_services() {
 get_node_service() {
   [ "$SERVICE" != "" ] && return
   echo "=> Select THORNode service"
-  menu thornode thornode bifrost midgard gateway binance-smart-daemon dogecoin-daemon gaia-daemon avalanche-daemon ethereum-daemon bitcoin-daemon litecoin-daemon bitcoin-cash-daemon base-daemon xrp-daemon tron-daemon cardano-daemon zcash-daemon monero-daemon midgard-timescaledb
+  menu thornode thornode bifrost midgard gateway binance-smart-daemon dogecoin-daemon gaia-daemon avalanche-daemon ethereum-daemon bitcoin-daemon litecoin-daemon bitcoin-cash-daemon base-daemon xrp-daemon tron-daemon cardano-daemon zcash-daemon monero-daemon decred-daemon midgard-timescaledb
   SERVICE=$MENU_SELECTED
   echo
 }

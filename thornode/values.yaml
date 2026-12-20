@@ -346,6 +346,15 @@ bifrost:
     # SUI
     BIFROST_CHAINS_SUI_DISABLED: "true"
 
+    # DCR — single-container dcrd --txindex over HTTPS TLS (opt-in until EnableDCRChain)
+    BIFROST_CHAINS_DCR_DISABLED: "true"
+    BIFROST_CHAINS_DCR_RPC_HOST: decred-daemon:9109
+    BIFROST_CHAINS_DCR_TLS_CERT_PATH: /etc/decred-tls/rpc.cert
+
+  # Optional Kubernetes Secret name containing key `rpc.cert` shared with decred-daemon.
+  # trunk-ignore(checkov/CKV_SECRET_6): the name of a Secret, not a secret
+  decredTlsSecret: ""
+
   # Route the BASE scanner through the optional eRPC caching proxy (erpc/ chart, deployed with
   # erpc.enabled=true in thornode-stack; see erpc/README.md). When enabled, BIFROST_CHAINS_BASE_RPC_HOST
   # is set to baseRpcHost and any BIFROST_CHAINS_BASE_RPC_HOST in env or secretEnv is ignored
