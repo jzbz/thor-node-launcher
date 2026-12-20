@@ -6,7 +6,7 @@ net: mainnet
 
 image:
   name: registry.gitlab.com/thorchain/devops/node-launcher
-  tag: decred-daemon-2.1.4
+  tag: decred-daemon-2.1.7
   hash: ""
 
 imagePullSecrets: []
